@@ -4,10 +4,13 @@ namespace client
 pub fn library_section(library: Library, filter: Filter, failed_covers: Vec<str>) -> html.Html {
     if library.entries.is_empty() { return empty(EMPTY_LIBRARY) }
     let entries = library.shown(filter)
+    let manual = library.order.choice.sort == .Manual
     if entries.is_empty() && filter is .Only(status) { return empty(empty_status(status)) }
-    let tiles = [tile(entry, failed_covers) for entry in entries]
+    let tiles = [tile(entry, failed_covers, manual) for entry in entries]
+    let list = html.Attrs.new().set("data-sort", library.order.choice.sort.key())
+    if manual { list = list.set("data-drop", "dropGame") }
     html"""
-        <ul id="library" aria-label="$LIBRARY">$tiles</ul>
+        <ul id="library" aria-label="$LIBRARY" $list>$tiles</ul>
         """
 }
 
@@ -23,10 +26,10 @@ pub fn cover_button(entry_id: str) -> str { "cover-$entry_id" }
 /// The id of the button that removes an entry.
 pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
 
-priv fn tile(entry: Entry, failed_covers: Vec<str>) -> html.Html {
+priv fn tile(entry: Entry, failed_covers: Vec<str>, manual: bool) -> html.Html {
     let name = entry.game.name
     html"""
-        <li id="entry-${entry.id}" data-status="${entry.status.key()}">
+        <li id="entry-${entry.id}" data-id="${entry.id}" data-status="${entry.status.key()}">
             <form data-event="openCard">
                 <button id="${cover_button(entry.id)}" name="id" value="${entry.id}" aria-haspopup="dialog"
                     aria-label="${open_label(name)}">${cover(entry.game, failed_covers)}</button>
@@ -35,6 +38,7 @@ priv fn tile(entry: Entry, failed_covers: Vec<str>) -> html.Html {
             ${details(entry.game)}
             ${rating_mark(entry.rating)}
             ${status_control(entry)}
+            ${if manual { move_control(entry) } else { html.Html.empty() }}
             ${remove_form(entry, html.Attrs.new().set("id", remove_button(entry.id)))}
         </li>
         """

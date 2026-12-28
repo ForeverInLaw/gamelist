@@ -33,6 +33,11 @@ pub enum Event {
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     ShowAll
     ShowStatus { status: Status }
+    SortBy { sort: Sort }
+    /// Give a game another place in the manual order.
+    MoveGame { id: str, to: Step }
+    /// A game was let go right before or after another one on the page.
+    DropGame { id: str, side: Side, target: str }
     OpenCard { id: str }
     /// The card was closed, by the visitor or by the browser.
     CloseCard

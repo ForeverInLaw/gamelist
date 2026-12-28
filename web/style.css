@@ -18,6 +18,10 @@ span.cover { padding: 0.5rem; }
 #card .cover { max-width: 10rem; }
 #card fieldset { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
 #note { box-sizing: border-box; display: block; font: inherit; width: 100%; }
+#sort fieldset { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+/* A long press takes hold of a game instead of selecting its name or opening a menu for its cover. */
+[data-drop] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sortable-ghost { opacity: 0.4; }
 /* On screen wherever the page is scrolled to: a removal must not make it jump. */
 #toast { align-items: center; background: Canvas; bottom: 0; display: flex; gap: 1rem; left: 0; position: fixed; right: 0; }
 #status { margin: 0; overflow-wrap: anywhere; }

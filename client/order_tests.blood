@@ -1,0 +1,249 @@
+namespace client
+
+fn sort_by(mut app: App, sort: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"sortBy\",\"sort\":\"$sort\"}")?
+}
+
+fn library_of(names: Vec<str>) -> App {
+    let app = opened(.None)
+    for at in 0..names.len() { let _ = add(mut app, "a${at + 1}", names[at]) }
+    app
+}
+
+test "games go by their title whatever its case, alphabet or accents" {
+    let app = library_of(["zelda", "Ёлки", "Celeste", "Жук", "élan", "Дом", "Fable", "celeste"])
+    assert shown(sort_by(mut app, "title")?) == "a8 a3 a5 a7 a1 a6 a2 a4"
+}
+
+test "games go by their rating, those without one last, and equal ones the newest first" {
+    let app = library_of(["One", "Two", "Three", "Four", "Five"])
+    for (id, rating) in [("a1", "7"), ("a3", "10"), ("a5", "7")] { let _ = rate(mut app, id, rating)? }
+    assert shown(sort_by(mut app, "rating")?) == "a3 a5 a1 a4 a2"
+    assert shown(rate(mut app, "a2", "8")?) == "a3 a2 a5 a1 a4"
+    assert shown(sort_by(mut app, "recent")?) == "a5 a4 a3 a2 a1"
+}
+
+test "the chosen sort is shown as chosen, saved, and there at the next visit" {
+    let app = library_of(["One", "Two"])
+    assert add(mut app, "a3", "Three").html.contains("value=\"recent\" checked")
+    let reply = sort_by(mut app, "title")?
+    assert reply.html.contains("value=\"title\" checked")
+    assert !reply.html.contains("value=\"recent\" checked")
+    assert next_visit(saved_document(reply)?).contains("value=\"title\" checked")
+    assert !is_saving(sort_by(mut app, "title")?)
+}
+
+test "the focus follows the order on the page when a game leaves it" {
+    let app = library_of(["B", "C", "A"])
+    let _ = sort_by(mut app, "title")?
+    let _ = filter_by(mut app, "want_to_play")?
+    assert set_status(mut app, "a1", "playing")?.commands[1..] == [.Focus { id: "status-a2" }]
+}
+
+test "an empty library has nothing to sort" {
+    let app = App.new()
+    assert !send(mut app, .Opened { stored: .None }).html.contains("sortBy")
+}
+
+/// The browser reports a game let go before or after another one.
+fn drop_game(mut app: App, id: str, side: str, target: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"dropGame\",\"id\":\"$id\",\"side\":\"$side\",\"target\":\"$target\"}")?
+}
+
+fn move_game(mut app: App, id: str, to: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"moveGame\",\"id\":\"$id\",\"to\":\"$to\"}")?
+}
+
+/// In the manual order: a4 a3 a2 a1.
+fn manual_four() -> App fails { std.json.Bad } {
+    let app = library_of_four()?
+    let _ = sort_by(mut app, "manual")?
+    app
+}
+
+test "the manual order starts as the newest first, and a new game goes to its top" {
+    let app = manual_four()?
+    assert shown(show_all(mut app)?) == "a4 a3 a2 a1"
+    let _ = drop_game(mut app, "a1", "before", "a4")?
+    assert shown(add(mut app, "a5", "Five")) == "a5 a1 a4 a3 a2"
+}
+
+test "a game from the catalog goes to the top like any other, also when it comes back after a removal" {
+    let app = found(DOOM)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = sort_by(mut app, "manual")?
+    let add_doom = "{\"type\":\"addFoundGame\",\"id\":\"7351\"}"
+    // `shown` keeps two characters of an id.
+    assert shown(press(mut app, add_doom)?) == "ca a1"
+    let _ = drop_game(mut app, "catalog-7351", "after", "a1")?
+    let _ = send(mut app, .RemoveGame { id: "catalog-7351" })
+    assert shown(press(mut app, add_doom)?) == "ca a1"
+}
+
+test "a dropped game stands where it was let go" {
+    let app = manual_four()?
+    assert shown(drop_game(mut app, "a4", "after", "a2")?) == "a3 a2 a4 a1"
+    assert shown(drop_game(mut app, "a1", "before", "a2")?) == "a3 a1 a2 a4"
+    assert shown(drop_game(mut app, "a3", "after", "a4")?) == "a1 a2 a4 a3"
+    assert shown(drop_game(mut app, "a3", "before", "a1")?) == "a3 a1 a2 a4"
+}
+
+test "games can be dropped into the same place any number of times" {
+    let app = manual_four()?
+    let _ = drop_game(mut app, "a2", "after", "a4")?
+    for round in 0..100 {
+        let (one, other) = if round % 2 == 0 { ("a1", "a2") } else { ("a2", "a1") }
+        assert shown(drop_game(mut app, one, "after", "a4")?) == "a4 $one $other a3"
+    }
+}
+
+test "the manual order outlives another sort and a reload" {
+    let app = manual_four()?
+    let _ = drop_game(mut app, "a1", "after", "a4")?
+    assert shown(sort_by(mut app, "recent")?) == "a4 a3 a2 a1"
+    let next = opened(.Some(saved_document(sort_by(mut app, "title")?)?))
+    assert shown(show_all(mut next)?) == "a1 a2 a3 a4"
+    assert shown(sort_by(mut next, "manual")?) == "a4 a1 a3 a2"
+}
+
+test "moving games behind a filter leaves the hidden ones in their order, next to the same games" {
+    let app = manual_four()?
+    let _ = add(mut app, "a5", "Five")
+    let _ = set_status(mut app, "a5", "playing")?
+    assert shown(show_all(mut app)?) == "a5 a4 a3 a2 a1"
+    // a3 and a1 are hidden.
+    assert shown(filter_by(mut app, "playing")?) == "a5 a4 a2"
+    assert shown(drop_game(mut app, "a5", "after", "a4")?) == "a4 a5 a2"
+    assert shown(show_all(mut app)?) == "a4 a5 a3 a2 a1"
+    let _ = filter_by(mut app, "playing")?
+    assert shown(move_game(mut app, "a4", "last")?) == "a5 a2 a4"
+    assert shown(show_all(mut app)?) == "a5 a3 a2 a4 a1"
+}
+
+test "the buttons move a game one place or to an end, say where it is now, and keep the focus on it" {
+    let app = manual_four()?
+    for (to, order, place) in [("later", "a3 a4 a2 a1", "2"), ("last", "a3 a2 a1 a4", "4"), ("earlier", "a3 a2 a4 a1", "3"),
+                               ("first", "a4 a3 a2 a1", "1")] {
+        let reply = move_game(mut app, "a4", to)?
+        assert shown(reply) == order
+        assert reply.html.contains("Game a4 is now $place of 4")
+        assert reply.commands[1..] == [.Focus { id: "move-a4" }]
+    }
+    let edge = move_game(mut app, "a4", "earlier")?
+    assert shown(edge) == "a4 a3 a2 a1"
+    assert edge.commands == [.Focus { id: "move-a4" }]
+}
+
+test "a place is counted among the games on the page" {
+    let app = manual_four()?
+    let _ = filter_by(mut app, "playing")?
+    assert drop_game(mut app, "a2", "before", "a4")?.html.contains("Game a2 is now 1 of 2")
+}
+
+test "a drop that changes nothing or names an unknown game is not saved" {
+    let app = manual_four()?
+    for (id, side, target) in [("a4", "before", "a3"), ("a4", "before", "a4"), ("nope", "before", "a4"), ("a4", "after", "nope")] {
+        let reply = drop_game(mut app, id, side, target)?
+        assert shown(reply) == "a4 a3 a2 a1"
+        assert !is_saving(reply)
+    }
+}
+
+test "games can be moved only in the manual order" {
+    let app = library_of_four()?
+    assert !show_all(mut app)?.html.contains("\"moveGame\"")
+    assert !show_all(mut app)?.html.contains("\"dropGame\"")
+    assert !is_saving(drop_game(mut app, "a1", "before", "a4")?)
+    let manual = sort_by(mut app, "manual")?
+    assert manual.html.contains("data-drop=\"dropGame\"")
+    assert tile_of(manual, "a1")?.contains("data-event=\"moveGame\"")
+}
+
+test "undo returns a game to its place in the manual order" {
+    let app = manual_four()?
+    let _ = drop_game(mut app, "a1", "after", "a4")?
+    let _ = send(mut app, .RemoveGame { id: "a1" })
+    assert shown(send(mut app, .UndoRemove)) == "a4 a1 a3 a2"
+}
+
+/// Two tabs that show the same four games in the manual order: a4 a3 a2 a1.
+fn two_manual_tabs() -> (App, App) fails { std.json.Bad, std.NotFound } {
+    let first = library_of_four()?
+    let document = saved_document(sort_by(mut first, "manual")?)?
+    (first, opened(.Some(document)))
+}
+
+/// The tab that saved last did not know of the other's save yet. Returns what both show in the end.
+fn settle(mut early: App, mut late: App, last: str) -> str fails { std.NotFound } {
+    let repaired = hears(mut early, last)
+    if !is_saving(repaired) { return shown(repaired) }
+    let settled = hears(mut late, saved_document(repaired)?)
+    assert shown(settled) == shown(repaired)
+    assert !is_saving(settled)
+    shown(settled)
+}
+
+test "different games moved in two tabs at once both keep their new places" {
+    let (one, two) = two_manual_tabs()?
+    let _ = drop_game(mut one, "a4", "after", "a1")?
+    let last = saved_document(drop_game(mut two, "a2", "before", "a4")?)?
+    assert settle(mut one, mut two, last)? == "a2 a3 a1 a4"
+}
+
+test "one game moved in two tabs goes where it was put later" {
+    let (one, two) = two_manual_tabs()?
+    let _ = drop_game(mut one, "a4", "after", "a3")?
+    let _ = drop_game(mut two, "a4", "after", "a1")?
+    let last = saved_document(drop_game(mut two, "a4", "after", "a2")?)?
+    assert settle(mut one, mut two, last)? == "a3 a2 a4 a1"
+}
+
+test "two games put into the same gap in two tabs stand there side by side, and a third fits between them" {
+    let (one, two) = two_manual_tabs()?
+    let _ = drop_game(mut one, "a1", "before", "a3")?
+    let last = saved_document(drop_game(mut two, "a2", "before", "a3")?)?
+    assert settle(mut one, mut two, last)? == "a4 a1 a2 a3"
+    assert shown(drop_game(mut one, "a4", "after", "a1")?) == "a1 a4 a2 a3"
+}
+
+test "a game removed in one tab while it is moved in another is gone, and undo brings it back to the new place" {
+    let (one, two) = two_manual_tabs()?
+    let _ = send(mut one, .RemoveGame { id: "a4" })
+    let last = saved_document(drop_game(mut two, "a4", "after", "a1")?)?
+    assert settle(mut one, mut two, last)? == "a3 a2 a1"
+    let undone = send(mut one, .UndoRemove)
+    assert shown(undone) == "a3 a2 a1 a4"
+    assert shown(hears(mut two, saved_document(undone)?)) == "a3 a2 a1 a4"
+}
+
+test "games added in two tabs at once are both on top" {
+    let (one, two) = two_manual_tabs()?
+    let _ = add(mut one, "b1", "Hades")
+    let last = saved_document(add(mut two, "b2", "Celeste"))?
+    assert settle(mut one, mut two, last)? == "b1 b2 a4 a3 a2 a1"
+}
+
+test "the sort chosen later holds in both tabs, and one change of sort does not undo another tab's move" {
+    let (one, two) = two_manual_tabs()?
+    let _ = drop_game(mut one, "a1", "before", "a4")?
+    let last = saved_document(sort_by(mut two, "title")?)?
+    assert settle(mut one, mut two, last)? == "a1 a2 a3 a4"
+    assert shown(sort_by(mut two, "manual")?) == "a1 a4 a3 a2"
+}
+
+test "a list saved before there was an order starts with the newest first, also in the manual one" {
+    let old = "{\"schema\":6,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":5}],\"changed\":{\"a1\":5,\"a2\":6}}"
+    let app = App.new()
+    let reply = send(mut app, .Opened { stored: .Some(old) })
+    assert shown(reply) == "a2 a1"
+    assert is_saving(reply)
+    assert shown(sort_by(mut app, "manual")?) == "a2 a1"
+}
+
+test "places that this site cannot have given out do not stop it" {
+    let wild = "{\"schema\":7,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":6}],\"order\":{\"choice\":{\"at\":1,\"sort\":\"manual\"},\"places\":{\"a1\":{\"rank\":-9223372036854775808,\"at\":1},\"a2\":{\"rank\":9223372036854775807,\"at\":18446744073709551615}}}}"
+    let app = App.new()
+    assert shown(send(mut app, .Opened { stored: .Some(wild) })) == "a2 a1"
+    assert shown(add(mut app, "a3", "Three")) == "a3 a2 a1"
+    assert shown(drop_game(mut app, "a1", "before", "a2")?) == "a3 a1 a2"
+}

@@ -11,7 +11,12 @@ const commands = {
   fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
   showModal: ({ id }) => document.getElementById(id)?.showModal(),
-  focus: ({ id }) => document.getElementById(id)?.focus(),
+  focus: ({ id }) => {
+    const element = document.getElementById(id);
+    element?.focus();
+    // An element that has the focus already may have moved out of sight with it.
+    element?.scrollIntoView({ block: "nearest" });
+  },
 };
 
 function download(name, blob) {

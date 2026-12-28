@@ -1,0 +1,53 @@
+/// The controls that arrange a list of games.
+namespace client
+
+pub fn sort_control(order: Order) -> html.Html {
+    let choices = [sort_choice(sort, sort == order.choice.sort) for sort in SORTS]
+    html"""
+        <form id="sort" data-event="sortBy" data-autosend>
+            <fieldset>
+                <legend>$SORT</legend>
+                $choices
+            </fieldset>
+        </form>
+        """
+}
+
+priv fn sort_choice(sort: Sort, current: bool) -> html.Html {
+    let state = html.Attrs.new()
+    if current { state = state.flag("checked") }
+    html"""
+        <label><input type="radio" id="sort-${sort.key()}" name="sort" value="${sort.key()}" $state>${sort_name(sort)}</label>
+        """
+}
+
+/// The id of the button that moves an entry.
+pub fn move_button(entry_id: str) -> str { "move-$entry_id" }
+
+/// The button opens the choice, like the one for the status, and is what to take hold of for a drag. The browser
+/// presses a choice for its `aria-keyshortcuts` as long as the button has the focus.
+pub fn move_control(entry: Entry) -> html.Html {
+    let choice = "moves-${entry.id}"
+    let label = move_label(entry.game.name)
+    html"""
+        <button id="${move_button(entry.id)}" type="button" popovertarget="$choice" aria-label="$label">$MOVE</button>
+        <div id="$choice" popover role="group" aria-label="$label">
+            <form data-event="moveGame">
+                <input type="hidden" name="id" value="${entry.id}">
+                ${[step_button(step) for step in STEPS]}
+            </form>
+        </div>
+        """
+}
+
+priv fn step_button(step: Step) -> html.Html {
+    let keys = match step {
+        .First => "Home"
+        .Earlier => "ArrowLeft ArrowUp"
+        .Later => "ArrowRight ArrowDown"
+        .Last => "End"
+    }
+    html"""
+        <button name="to" value="${step.key()}" aria-keyshortcuts="$keys">${step_name(step)}</button>
+        """
+}
