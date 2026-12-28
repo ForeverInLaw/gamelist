@@ -93,7 +93,13 @@ test("a game is dragged by its cover with the mouse, stays the same element, and
 test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card, and at the edge the page scrolls along", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 700 } });
   await start(page, "One", "Two", "Three", "Four", "Five", "Six");
-  await page.evaluate(() => scrollTo(0, 400));
+  /** Scrolls until the grid starts this far below the top of the screen. Returns where the page is then. */
+  const gridAt = (top) => library(page).evaluate((list, top) => {
+    scrollTo(0, scrollY + list.getBoundingClientRect().top - top);
+    return scrollY;
+  }, top);
+  const scrolled = () => page.evaluate(() => scrollY);
+  const first = await gridAt(150);
   const touch = await finger(page);
   const order = ["Six", "Five", "Four", "Three", "Two", "One"];
   const onScreen = async () => {
@@ -107,7 +113,7 @@ test("a finger drags a game after a short hold; without it the page scrolls and 
   await touch.down(x, y);
   await touch.move(x, y - 200);
   await touch.up();
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(500);
+  await expect.poll(scrolled).toBeGreaterThan(first + 100);
   await expect(names(page)).toHaveText(order);
 
   await handle(page, name).scrollIntoViewIfNeeded();
@@ -116,22 +122,22 @@ test("a finger drags a game after a short hold; without it the page scrolls and 
 
   await tile(page, "Two").scrollIntoViewIfNeeded();
   await page.waitForTimeout(200);
-  const before = await page.evaluate(() => scrollY);
+  const before = await scrolled();
   await touch.down(...await pointIn(page, "Two"));
   await page.waitForTimeout(350);
   await touch.move(...await pointIn(page, "One"));
   await page.waitForTimeout(150);
   await touch.up();
   await expect(names(page)).toHaveText(["Six", "Five", "Four", "Three", "One", "Two"]);
-  expect(await page.evaluate(() => scrollY)).toBe(before);
+  expect(await scrolled()).toBe(before);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.evaluate(() => scrollTo(0, 300));
+  const last = await gridAt(250);
   const [held, heldX, heldY] = await onScreen();
   await touch.down(heldX, heldY);
   await page.waitForTimeout(350);
   await touch.move(heldX, 690);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(450);
+  await expect.poll(scrolled).toBeGreaterThan(last + 150);
   // Off the edge and off the bar with the last message.
   await touch.move(heldX, 400);
   await page.waitForTimeout(150);
