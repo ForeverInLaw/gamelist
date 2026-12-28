@@ -4,13 +4,14 @@ namespace client
 /// Raise it with every change to what is saved: a page from before the change then refuses the
 /// document instead of dropping what it does not know. A field added with a default needs no
 /// upgrade step, because older documents read as that default.
-const SCHEMA: u32 = 5
+const SCHEMA: u32 = 6
 
 @derive(std.Json, Eq, Show)
 priv struct Document {
     schema: u32
     entries: Vec<Entry>
     changed: std.Map<str, u64> = std.Map.new<str, u64>()
+    order: Order = Order {}
 }
 
 /// Read first, to learn how to read the rest.
@@ -42,6 +43,7 @@ pub enum Unreadable {
 pub fn write_document(replica: Replica) -> str {
     std.json.encode(Document {
         schema: SCHEMA, entries: replica.library.entries.clone(), changed: replica.changed.clone(),
+        order: replica.library.order.clone(),
     })
 }
 
@@ -59,7 +61,7 @@ pub fn read_document(text: str) -> ReadDocument fails { Unreadable } {
         Unreadable.Damaged => fail .Damaged
         Unreadable.Newer => fail .Newer
     }
-    let replica = Replica.new(Library { entries: document.entries }, document.changed)
+    let replica = Replica.new(Library { entries: document.entries, order: document.order }, document.changed)
     ReadDocument { replica, upgraded: document.schema < SCHEMA }
 }
 

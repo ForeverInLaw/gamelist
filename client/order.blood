@@ -1,0 +1,169 @@
+/// How a list of games is arranged: the sort chosen for it, and the manual order, which stays whatever the sort.
+/// It knows the games only by id, so that a list other than the library can have an order of its own.
+namespace client
+
+@derive(Copy, std.Json, Eq, Ord, Show)
+@std.Json(rename_all: "snake_case")
+pub enum Sort {
+    /// The newest first.
+    Recent
+    Title
+    /// The best first.
+    Rating
+    Manual
+}
+
+/// In the order the page lists them.
+const SORTS: [Sort; 4] = [.Recent, .Title, .Rating, .Manual]
+
+/// Where a game can be put in the manual order, seen from another one.
+@derive(Copy, std.Json, Eq, Show)
+@std.Json(rename_all: "snake_case")
+pub enum Side {
+    Before
+    After
+}
+
+/// The name in saved documents, events and markup. It must match what `std.Json` reads.
+pub fn Sort.key(sort: Sort) -> str {
+    match sort {
+        .Recent => "recent"
+        .Title => "title"
+        .Rating => "rating"
+        .Manual => "manual"
+    }
+}
+
+// `at` goes first in what follows, because the greater of two copies is the one to keep: the later one.
+
+@derive(Copy, std.Json, Eq, Ord, Show)
+pub struct Choice {
+    /// Milliseconds since 1970.
+    pub at: u64
+    pub sort: Sort
+}
+
+/// Where a game is in the manual order.
+@derive(Copy, std.Json, Eq, Ord, Show)
+pub struct Place {
+    /// When the game was put here, in milliseconds since 1970.
+    pub at: u64
+    /// The smaller, the earlier. Two tabs can give out the same rank; then the id decides.
+    pub rank: i64
+}
+
+/// Between two new neighbours, so that many games fit between them before others must make room.
+const RANK_STEP: i64 = 65_536
+
+/// Ranks beyond this were not given out here, and counting on from them could overflow.
+const RANK_LIMIT: i64 = 9_007_199_254_740_991
+
+@derive(std.Json, Eq, Show)
+pub struct Order {
+    pub choice: Choice = Choice { at: 0, sort: .Recent }
+    /// By entry id. A removed game keeps its place, in case the removal is undone.
+    pub places: std.Map<str, Place> = std.Map.new<str, Place>()
+}
+
+pub fn Order.choose(mut order: Order, sort: Sort, now: u64) {
+    if order.choice.sort != sort { order.choice = Choice { at: later_than(order.choice.at, now), sort } }
+}
+
+/// The later choice of a sort, and each game where it was put later.
+pub fn Order.merge(mine: Order, theirs: Order) -> Order {
+    let places = std.Map.union_with(mine.places.clone(), theirs.places.clone()) { move a, move b => std.num.max(a, b) }
+    Order { choice: std.num.max(mine.choice, theirs.choice), places }
+}
+
+/// Takes the games in the order they were added. Those the sort cannot tell apart go the newest first.
+pub fn Order.arrange(order: Order, move entries: Vec<Entry>) -> Vec<Entry> {
+    entries.reverse()
+    match order.choice.sort {
+        .Recent => {}
+        .Title => entries.sort_by_key { entry => title_key(entry.game.name) }
+        .Rating => entries.sort_by { a, b => (b.rating ?? 0).cmp(a.rating ?? 0) }
+        .Manual => entries.sort_by_key { entry => order.position(entry.id) }
+    }
+    entries
+}
+
+priv fn Order.rank(order: Order, id: str) -> i64 {
+    if order.places.get_view(id) is .Some(place) { place.rank } else { 0 }
+}
+
+/// What the manual order compares.
+priv fn Order.position(order: Order, id: str) -> (i64, str) { (order.rank(id), id.clone()) }
+
+priv fn Order.set_rank(mut order: Order, id: str, rank: i64, now: u64) {
+    let last = if order.places.get_view(id) is .Some(place) { place.at } else { 0 }
+    order.places.insert(id.clone(), Place { at: later_than(last, now), rank })
+}
+
+/// Puts a new game before all others in the manual order.
+pub fn Order.put_first(mut order: Order, id: str, now: u64) {
+    order.set_rank(id, order.first_rank() - RANK_STEP, now)
+}
+
+priv fn Order.first_rank(order: Order) -> i64 {
+    let first: i64 = 0
+    for place in order.places.values_view() { first = std.num.min(first, place.rank) }
+    first
+}
+
+/// Gives a place to every game that has none, in the way it would have had if all were new one after another.
+pub fn Order.complete(mut order: Order, entries: Vec<Entry>) {
+    order.places.retain { _, place => place.rank >= -RANK_LIMIT && place.rank <= RANK_LIMIT }
+    for entry in entries {
+        // Not a change made by anyone, so it gives way to every real one.
+        if !order.places.contains(entry.id) {
+            order.places.insert(entry.id.clone(), Place { at: 0, rank: order.first_rank() - RANK_STEP })
+        }
+    }
+}
+
+/// Puts a game right before or after another one in the manual order of `ids`. The others keep their order.
+pub fn Order.put_beside(mut order: Order, move ids: Vec<str>, id: str, side: Side, target: str, now: u64) {
+    ids.sort_by_key { other => order.position(other) }
+    let .Some(from) = ids.find_index { other => other == id } else { return }
+    let _ = ids.try_remove(from)
+    let .Some(at) = ids.find_index { other => other == target } else { return }
+    if side == .After { at += 1 }
+    if at == from { return }
+
+    let below = if at > 0 { order.rank(ids[at - 1]) } else { order.rank(ids[0]) - 2 * RANK_STEP }
+    // Where the gap is too narrow, the games after it move up to make room.
+    let moved: Vec<str> = [id.clone()]
+    while at < ids.len() && order.rank(ids[at]) - below <= moved.len().to_i64() {
+        moved.push(ids[at].clone())
+        at += 1
+    }
+    let places = moved.len().to_i64() + 1
+    let step = if at < ids.len() { (order.rank(ids[at]) - below) / places } else { RANK_STEP }
+    let rank = below
+    for each in moved {
+        rank += step
+        order.set_rank(each, rank, now)
+    }
+}
+
+/// Letters that Unicode puts far from the one they are filed under.
+const FILED_UNDER: [(str, str); 13] = [
+    ("a", "àáâãäåāăą"), ("c", "çćč"), ("e", "èéêëēęě"), ("i", "ìíîïī"), ("l", "ł"), ("n", "ñńň"), ("o", "òóôõöøō"),
+    ("s", "śşš"), ("u", "ùúûüūůű"), ("y", "ýÿ"), ("z", "źżž"), ("е", "ё"), ("і", "ї"),
+]
+
+/// What a title is compared by. `std` has no collation.
+priv fn title_key(name: str) -> str {
+    let key = ""
+    for c in std.text.lower(name.trim()).chars() { key.push(filed_under(std.text.from_scalar(c))) }
+    key
+}
+
+priv fn filed_under(character: str) -> str {
+    // One byte is plain ASCII.
+    if character.len() == 1 { return character.clone() }
+    for (letter, variants) in FILED_UNDER {
+        if variants.contains(character) { return letter.clone() }
+    }
+    character.clone()
+}

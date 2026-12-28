@@ -29,6 +29,32 @@ const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want t
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
+// The order of the library
+const SORT: str = "Sort by"
+
+fn sort_name(sort: Sort) -> str {
+    match sort {
+        .Recent => "Recently added"
+        .Title => "Title"
+        .Rating => "Rating"
+        .Manual => "Manual"
+    }
+}
+
+const MOVE: str = "Move"
+
+fn step_name(step: Step) -> str {
+    match step {
+        .First => "First"
+        .Earlier => "Earlier"
+        .Later => "Later"
+        .Last => "Last"
+    }
+}
+
+fn move_label(name: str) -> str { "Move $name" }
+fn placed_notice(name: str, place: u64, count: u64) -> str { "$name is now $place of $count" }
+
 // The card
 const CLOSE: str = "Close"
 const STATUS: str = "Status"

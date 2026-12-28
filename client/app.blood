@@ -28,6 +28,8 @@ pub enum Notice {
     Recovered
     Added { name: str }
     Moved { name: str, status: Status }
+    /// The game got another place in the manual order: `place` of the `count` games on the page.
+    Placed { name: str, place: u64, count: u64 }
     Removed { removed: Removed }
     /// Another tab removed the game while its card was open here.
     RemovedElsewhere { name: str }
@@ -49,6 +51,7 @@ pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply
 }
 
 priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Command> {
+    let now = context.now
     match move event {
         .Opened { stored, after_crash } => app.open(stored, after_crash)
         .Stored { document } => app.hear_of(document)
@@ -61,6 +64,12 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
             app.add_manual(ManualForm { name, year, platform, cover }, context)
         .ShowAll => app.show(.All)
         .ShowStatus { status } => app.show(.Only(status))
+        .SortBy { sort } => app.sort_by(sort, now)
+        .MoveGame { id, to } => app.move_game(id, to, now)
+        .DropGame { id, side, target } => {
+            app.drop_game(id, side, target, now)
+            []
+        }
         .OpenCard { id } => app.open_card(id)
         .CloseCard => app.close_card()
         .SetStatus { id, status } => app.set_status(id, status)
@@ -116,6 +125,11 @@ priv fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Com
 
 priv fn App.show(mut app: App, filter: Filter) -> Vec<Command> {
     app.filter = filter
+    []
+}
+
+priv fn App.sort_by(mut app: App, sort: Sort, now: u64) -> Vec<Command> {
+    app.library.order.choose(sort, now)
     []
 }
 

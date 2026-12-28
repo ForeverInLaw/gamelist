@@ -29,6 +29,7 @@ priv fn editor(app: App) -> html.Html {
         $over_page
         ${manual_form(app.manual_errors)}
         ${navigation(app.library, app.filter)}
+        ${if app.library.entries.is_empty() { html.Html.empty() } else { sort_control(app.library.order) }}
         ${library_section(app.library, app.filter, app.failed_covers)}
         ${toast(app.notice)}
         ${open_game(app, in_card)}
@@ -46,6 +47,7 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
     let (text, undo) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
         .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
+        .Some(.Placed { name, place, count }) => (placed_notice(name, place, count), html.Html.empty())
         .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
         _ => ("", html.Html.empty())

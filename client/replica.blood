@@ -14,6 +14,7 @@ pub fn Replica.new(move library: Library, move changed: std.Map<str, u64>) -> Re
     for entry in library.entries {
         if !changed.contains(entry.id) { changed.insert(entry.id.clone(), 0) }
     }
+    library.order.complete(library.entries)
     Replica { library, changed }
 }
 
@@ -28,16 +29,18 @@ pub fn Replica.record(mut replica: Replica, library: Library, now: u64) {
     replica.library = library.clone()
 }
 
-/// A change always counts as later than the one it was made on, whatever the clock says.
 priv fn Replica.mark(mut replica: Replica, id: str, now: u64) {
-    let last = replica.changed.get_cloned(id) ?? 0
-    replica.changed.insert(id.clone(), std.num.max(now, last + 1))
+    replica.changed.insert(id.clone(), later_than(replica.changed.get_cloned(id) ?? 0, now))
 }
 
-/// `theirs` with every game that changed later in `mine`. A tie and the order go to `theirs`, so the
+/// The time of a change made now. It always counts as later than the `last` one, whatever the clock says.
+fn later_than(last: u64, now: u64) -> u64 { std.num.max(now, last.saturating_add(1)) }
+
+/// `theirs` with every game that changed later in `mine`. A tie, and the order they were added in, go to `theirs`, so the
 /// result equals `theirs` when `mine` has nothing to add.
 pub fn merge(mine: Replica, theirs: Replica) -> Replica {
     let merged = theirs.clone()
+    merged.library.order = mine.library.order.merge(theirs.library.order)
     for (id, at) in mine.changed.entries() {
         let known = theirs.changed.get_cloned(id)
         if known is .None || at > (known ?? 0) {
