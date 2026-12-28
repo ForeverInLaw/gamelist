@@ -39,12 +39,14 @@ fn App.move_game(mut app: App, id: str, to: Step, now: u64) -> Vec<Command> {
 }
 
 fn App.drop_game(mut app: App, id: str, side: Side, target: str, now: u64) {
-    if app.library.order.choice.sort != .Manual { return }
-    let .Some(entry) = app.library.get(id) else { return }
-    app.library.put_beside(id, side, target, now)
+    let list = app.list()
+    if list.order.choice.sort != .Manual { return }
+    let .Some(entry) = list.get(id) else { return }
+    list.order.put_beside([each.id.clone() for each in list.entries], id, side, target, now)
+    app.set_order(list.order)
     let ids = app.shown_ids()
     let .Some(at) = ids.find_index { other => other == id } else { return }
     app.notice = .Some(.Placed { name: entry.game.name, place: at + 1, count: ids.len() })
 }
 
-priv fn App.shown_ids(app: App) -> Vec<str> { [entry.id.clone() for entry in app.library.shown(app.filter)] }
+fn App.shown_ids(app: App) -> Vec<str> { app.list().shown_ids(app.filter) }

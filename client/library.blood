@@ -22,11 +22,17 @@ pub struct Library {
     /// In the order they were added.
     pub entries: Vec<Entry> = []
     pub order: Order = Order {}
+    /// By their own id, deleted ones included.
+    pub playlists: std.Map<str, Playlist> = std.Map.new<str, Playlist>()
 }
 
 /// The games behind a filter, in the order the page shows them.
 pub fn Library.shown(library: Library, filter: Filter) -> Vec<Entry> {
     library.order.arrange([entry.clone() for entry in library.entries if filter.shows(entry)])
+}
+
+pub fn Library.shown_ids(library: Library, filter: Filter) -> Vec<str> {
+    [entry.id.clone() for entry in library.shown(filter)]
 }
 
 pub fn Library.count(library: Library, filter: Filter) -> u64 {
@@ -57,13 +63,9 @@ pub struct Removed {
 }
 
 pub fn Library.add(mut library: Library, move entry: Entry) {
+    library.forget_places(entry.id)
     library.order.put_first(entry.id, entry.added_at)
     library.entries.push(entry)
-}
-
-/// Puts a game right before or after another one in the manual order.
-pub fn Library.put_beside(mut library: Library, id: str, side: Side, target: str, now: u64) {
-    library.order.put_beside([entry.id.clone() for entry in library.entries], id, side, target, now)
 }
 
 pub fn Library.index_of(library: Library, id: str) -> Option<u64> { library.entries.find_index { e => e.id == id } }

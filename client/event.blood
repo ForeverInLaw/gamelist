@@ -33,6 +33,16 @@ pub enum Event {
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     ShowAll
     ShowStatus { status: Status }
+    ShowLibrary
+    OpenPlaylist { id: str }
+    /// `name` is as it was typed, `game` the one whose card it was typed in.
+    CreatePlaylist { name: str, game: str = "" }
+    StartRename
+    CancelRename
+    RenamePlaylist { id: str, name: str }
+    DeletePlaylist { id: str }
+    /// `included` is the value of a checkbox: any text puts the game into the playlist, none takes it out.
+    SetInPlaylist { id: str, playlist: str, included: str = "" }
     SortBy { sort: Sort }
     /// Give a game another place in the manual order.
     MoveGame { id: str, to: Step }
@@ -47,7 +57,7 @@ pub enum Event {
     Rate { id: str, rating: str }
     /// The whole text, sent in the pauses of typing.
     WriteNote { id: str, note: str }
-    /// Take back the last removal.
+    /// Take back the last removal, of a game or a playlist.
     UndoRemove
     /// An image could not be loaded; `url` is its `src` as the page has it.
     CoverFailed { url: str }

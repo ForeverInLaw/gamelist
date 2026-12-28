@@ -24,7 +24,8 @@ pub fn manual_form(errors: ManualErrors) -> html.Html {
         """
 }
 
-priv fn field(id: str, label: str, move input: html.Attrs, error: Option<str>) -> html.Html {
+/// A labelled text field and what is wrong with it.
+pub fn field(id: str, label: str, move input: html.Attrs, error: Option<str>) -> html.Html {
     let message = html.Html.empty()
     if error is .Some(text) {
         input = input.aria("invalid", "true").aria("describedby", "$id-error")

@@ -35,9 +35,9 @@ fn found_notice(count: u64) -> str {
 }
 
 /// The year tells games of the same name apart.
-fn add_label(game: Game, known: bool) -> str {
+fn add_label(game: Game, known: bool, known_name: str) -> str {
     let name = if game.year is .Some(year) { "${game.name} ($year)" } else { game.name.clone() }
-    if known { "$IN_LIBRARY: $name" } else { "$ADD $name" }
+    if known { "$known_name: $name" } else { "$ADD $name" }
 }
 
 // The manual form
@@ -81,6 +81,29 @@ fn step_name(step: Step) -> str {
 
 fn move_label(name: str) -> str { "Move $name" }
 fn placed_notice(name: str, place: u64, count: u64) -> str { "$name is now $place of $count" }
+
+// Playlists
+const PLAYLISTS: str = "Playlists"
+const EMPTY_PLAYLIST: str = "This playlist is empty. Find a game for it, or open one in your library and choose its playlists."
+const NEW_PLAYLIST_NAME: str = "New playlist"
+const CREATE: str = "Create"
+const PLAYLIST_NAME: str = "Playlist name"
+const RENAME: str = "Rename"
+const SAVE: str = "Save"
+const CANCEL: str = "Cancel"
+const DELETE_PLAYLIST: str = "Delete playlist"
+const NAME_TAKEN: str = "You already have a playlist with this name."
+const REMOVE_FROM_PLAYLIST: str = "Remove from playlist"
+const REMOVE_FROM_LIBRARY: str = "Remove from library"
+const IN_PLAYLIST: str = "In playlist"
+
+fn empty_playlist_status(status: Status) -> str { "No games in this playlist are ${status_name(status)}." }
+fn take_out_label(name: str, playlist: str) -> str { "Remove $name from $playlist" }
+fn playlist_created_notice(name: str) -> str { "Created $name" }
+fn playlist_deleted_notice(name: str) -> str { "Deleted $name" }
+fn playlist_deleted_elsewhere_notice(name: str) -> str { "$name was deleted in another tab" }
+fn added_to_notice(name: str, playlist: str) -> str { "Added $name to $playlist" }
+fn taken_out_notice(name: str, playlist: str) -> str { "Removed $name from $playlist" }
 
 // The card
 const CLOSE: str = "Close"

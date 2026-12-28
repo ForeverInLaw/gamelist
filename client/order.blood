@@ -111,12 +111,12 @@ priv fn Order.first_rank(order: Order) -> i64 {
 }
 
 /// Gives a place to every game that has none, in the way it would have had if all were new one after another.
-pub fn Order.complete(mut order: Order, entries: Vec<Entry>) {
+pub fn Order.complete(mut order: Order, ids: Vec<str>) {
     order.places.retain { _, place => place.rank >= -RANK_LIMIT && place.rank <= RANK_LIMIT }
-    for entry in entries {
+    for id in ids {
         // Not a change made by anyone, so it gives way to every real one.
-        if !order.places.contains(entry.id) {
-            order.places.insert(entry.id.clone(), Place { at: 0, rank: order.first_rank() - RANK_STEP })
+        if !order.places.contains(id) {
+            order.places.insert(id.clone(), Place { at: 0, rank: order.first_rank() - RANK_STEP })
         }
     }
 }

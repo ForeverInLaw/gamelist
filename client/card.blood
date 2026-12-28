@@ -3,6 +3,7 @@ namespace client
 
 fn App.open_card(mut app: App, id: str) -> Vec<Command> {
     if app.library.index_of(id) is .None { return [] }
+    app.page_before_card = app.shown_ids()
     app.card = .Some(id.clone())
     [.ShowModal { id: CARD }]
 }
@@ -10,7 +11,8 @@ fn App.open_card(mut app: App, id: str) -> Vec<Command> {
 fn App.close_card(mut app: App) -> Vec<Command> {
     let .Some(id) = app.card.clone() else { return [] }
     app.card = .None
-    [app.focus_near(app.library.shown(.All), id, cover_button)]
+    if app.name_error is .Some(error) && error.field == CARD_PLAYLIST { app.name_error = .None }
+    [app.focus_near(app.page_before_card, id, cover_button)]
 }
 
 fn App.rate(mut app: App, id: str, rating: str) -> Vec<Command> {
@@ -28,7 +30,7 @@ fn App.write_note(mut app: App, id: str, note: str) -> Vec<Command> {
 }
 
 /// Closes the card if a change from outside took its game or the whole list off the page. `before` is
-/// the library as it was, in the order of the page.
+/// what the page was about, in its order.
 fn App.keep_card(mut app: App, before: Vec<Entry>) -> Vec<Command> {
     let .Some(id) = app.card.clone() else { return [] }
     let gone = app.library.index_of(id) is .None
@@ -37,5 +39,5 @@ fn App.keep_card(mut app: App, before: Vec<Entry>) -> Vec<Command> {
     for entry in before {
         if gone && entry.id == id { app.notice = .Some(.RemovedElsewhere { name: entry.game.name.clone() }) }
     }
-    [app.focus_near(before, id, cover_button)]
+    [app.focus_near([entry.id.clone() for entry in before], id, cover_button)]
 }

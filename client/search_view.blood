@@ -4,7 +4,7 @@ namespace client
 const SEARCH_FORM: str = "search-form"
 const SEARCH_FIELD: str = "search-field"
 
-pub fn search_section(search: Search, library: Library, failed_covers: Vec<str>) -> html.Html {
+pub fn search_section(search: Search, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
     html"""
         <search id="search">
             <form id="$SEARCH_FORM" data-event="search" data-autosend>
@@ -12,7 +12,7 @@ pub fn search_section(search: Search, library: Library, failed_covers: Vec<str>)
                 <input id="$SEARCH_FIELD" type="search" name="text" autocomplete="off" maxlength="100">
             </form>
             <p id="search-status" aria-live="polite">${search.summary()}</p>
-            ${results(search.outcome, library, failed_covers)}
+            ${results(search.outcome, library, known_name, failed_covers)}
         </search>
         """
 }
@@ -28,7 +28,7 @@ priv fn Search.summary(search: Search) -> str {
     }
 }
 
-priv fn results(outcome: Outcome, library: Library, failed_covers: Vec<str>) -> html.Html {
+priv fn results(outcome: Outcome, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
     match outcome {
         .Blank => html.Html.empty()
         .Found { games } => {
@@ -37,7 +37,7 @@ priv fn results(outcome: Outcome, library: Library, failed_covers: Vec<str>) -> 
                     <form id="name-by-hand" data-event="nameByHand"><button>$NAME_BY_HAND</button></form>
                     """
             }
-            let items = [result(game, library, failed_covers) for game in games]
+            let items = [result(game, library, known_name, failed_covers) for game in games]
             html"""
                 <ul id="results" aria-label="$RESULTS">$items</ul>
                 """
@@ -48,11 +48,11 @@ priv fn results(outcome: Outcome, library: Library, failed_covers: Vec<str>) -> 
     }
 }
 
-/// The button stays when the game is in the library: it may have the focus.
-priv fn result(game: Game, library: Library, failed_covers: Vec<str>) -> html.Html {
+/// `known_name` says where a game is that is in `library` already. The button stays when it is: it may have the focus.
+priv fn result(game: Game, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
     let .Some(id) = game.id else { return html.Html.empty() }
     let known = library.get(catalog_entry(id)) is .Some(_)
-    let button = html.Attrs.new().set("name", "id").set("value", "$id").aria("label", add_label(game, known))
+    let button = html.Attrs.new().set("name", "id").set("value", "$id").aria("label", add_label(game, known, known_name))
     if known { button = button.aria("disabled", "true") }
     html"""
         <li id="found-$id">
@@ -60,7 +60,7 @@ priv fn result(game: Game, library: Library, failed_covers: Vec<str>) -> html.Ht
             <h2>${game.name}</h2>
             ${details(game)}
             <form data-event="addFoundGame">
-                <button id="add-$id" $button>${if known { IN_LIBRARY } else { ADD }}</button>
+                <button id="add-$id" $button>${if known { known_name } else { ADD }}</button>
             </form>
         </li>
         """

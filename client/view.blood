@@ -23,16 +23,19 @@ priv fn alert(text: str) -> html.Html {
 }
 
 priv fn editor(app: App) -> html.Html {
+    let list = app.list()
     // An open card covers the page and everything on it.
     let warning = save_warning(app.saving)
     let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
     html"""
         $over_page
-        ${search_section(app.search, app.library, app.failed_covers)}
+        ${search_section(app.search, list, if app.playlist is .None { IN_LIBRARY } else { IN_PLAYLIST }, app.failed_covers)}
         ${manual_form(app.manual_errors)}
-        ${navigation(app.library, app.filter)}
-        ${if app.library.entries.is_empty() { html.Html.empty() } else { sort_control(app.library.order) }}
-        ${library_section(app.library, app.filter, app.failed_covers)}
+        ${playlist_navigation(app.library, app.playlist, app.error_in(NEW_PLAYLIST))}
+        ${if app.open_listed() is .Some(open) { playlist_head(open, app.renaming, app.error_in(RENAME_FIELD)) } else { html.Html.empty() }}
+        ${navigation(list, app.filter)}
+        ${if list.entries.is_empty() { html.Html.empty() } else { sort_control(list.order) }}
+        ${library_section(list, app.filter, app.open_listed(), app.failed_covers)}
         ${toast(app.notice)}
         ${open_game(app, in_card)}
         """
@@ -41,13 +44,18 @@ priv fn editor(app: App) -> html.Html {
 priv fn open_game(app: App, warning: html.Html) -> html.Html {
     let .Some(id) = app.card else { return html.Html.empty() }
     let .Some(entry) = app.library.get(id) else { return html.Html.empty() }
-    card(entry, app.failed_covers, warning)
+    card(entry, playlist_choice(app.library, entry, app.error_in(CARD_PLAYLIST)), app.failed_covers, warning)
 }
 
 /// The status element is always there, because screen readers announce only changes inside it.
 priv fn toast(notice: Option<Notice>) -> html.Html {
     let (text, undo) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
+        .Some(.AddedTo { name, playlist }) => (added_to_notice(name, playlist), html.Html.empty())
+        .Some(.TakenOut { name, playlist, .. }) => (taken_out_notice(name, playlist), undo_form())
+        .Some(.PlaylistDeleted { name, .. }) => (playlist_deleted_notice(name), undo_form())
+        .Some(.PlaylistDeletedElsewhere { name }) => (playlist_deleted_elsewhere_notice(name), html.Html.empty())
+        .Some(.PlaylistCreated { name }) => (playlist_created_notice(name), html.Html.empty())
         .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
         .Some(.Placed { name, place, count }) => (placed_notice(name, place, count), html.Html.empty())
         .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())

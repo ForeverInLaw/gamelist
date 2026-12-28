@@ -60,6 +60,7 @@ test "documents of older versions open with nothing lost and are saved as curren
         ("{\"schema\":3,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5,\"status\":\"playing\"}]}", "data-status=\"playing\""),
         (r#"{"schema":4,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"]},"added_at":5,"status":"on_hold"}],"changed":{"a1":7,"a0":6}}"#, "data-status=\"on_hold\""),
         (r#"{"schema":5,"entries":[{"id":"a1","game":{"name":"Hades","year":2020},"added_at":5,"status":"completed","rating":9,"note":"n"}],"changed":{"a1":7}}"#, "class=\"rating\""),
+        (r#"{"schema":7,"entries":[{"id":"a1","game":{"name":"Hades"},"added_at":5}],"changed":{"a1":7},"order":{"choice":{"at":3,"sort":"manual"},"places":{"a1":{"at":5,"rank":-65536}}}}"#, "data-event=\"moveGame\""),
     ]
     for (old, details) in cases {
         let app = App.new()
@@ -70,4 +71,15 @@ test "documents of older versions open with nothing lost and are saved as curren
         assert next_visit(current) == reply.html
         assert !is_saving(send(mut App.new(), .Opened { stored: .Some(current) }))
     }
+}
+
+test "playlists that this site cannot have written do not stop it, and their text stays text" {
+    let wild = "{\"schema\":8,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":6}],\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":18446744073709551615,\"text\":\"<b>\"},\"games\":{\"a1\":{\"at\":18446744073709551615,\"added_at\":9},\"a2\":{\"at\":1,\"added_at\":9},\"gone\":{\"at\":1,\"added_at\":9}},\"order\":{\"choice\":{\"at\":1,\"sort\":\"manual\"},\"places\":{\"a1\":{\"at\":1,\"rank\":-9223372036854775808}}}}}}"
+    let app = opened(.Some(wild))
+    let reply = open_playlist(mut app, "p1")?
+    assert playlists(reply) == "[&lt;b&gt; 2]"
+    assert shown(reply) == "a2 a1"
+    assert shown(drop_game(mut app, "a1", "before", "a2")?) == "a1 a2"
+    assert playlists(rename(mut app, "p1", "Co-op")) == "[Co-op 2]"
+    assert playlists(choose(mut app, "a1", "p1", false)?) == "[Co-op 1]"
 }

@@ -7,7 +7,7 @@ priv const CARD_NAME: str = "card-name"
 
 /// The browser runs the dialog: `Command.ShowModal` opens it, and closing it sends `data-event`. The
 /// article must cover all of it, because a press on the dialog itself is taken for a press outside.
-pub fn card(entry: Entry, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
+pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
     html"""
         <dialog id="$CARD" data-event="closeCard" aria-labelledby="$CARD_NAME">
             <article>
@@ -20,8 +20,9 @@ pub fn card(entry: Entry, failed_covers: Vec<str>, warning: html.Html) -> html.H
                     ${status_form(entry)}
                 </fieldset>
                 ${rating_form(entry)}
+                $playlists
                 ${note_form(entry)}
-                ${remove_form(entry, html.Attrs.new())}
+                ${remove_form(entry, REMOVE_FROM_LIBRARY, html.Attrs.new())}
                 <form method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>
             </article>
         </dialog>

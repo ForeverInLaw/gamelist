@@ -7,13 +7,16 @@ const NOTE_LIMIT: u64 = 2000
 pub fn note_is_full(note: str) -> bool { utf16_len(note) >= NOTE_LIMIT }
 
 /// The field in the card does not let more in, but an event can come from elsewhere.
-pub fn clip_note(note: str) -> str {
+pub fn clip_note(note: str) -> str { clip(note, NOTE_LIMIT) }
+
+/// The text up to `limit` UTF-16 units.
+pub fn clip(text: str, limit: u64) -> str {
     let length: u64 = 0
-    for (at, c) in note.char_indices() {
+    for (at, c) in text.char_indices() {
         length += utf16_width(c)
-        if length > NOTE_LIMIT { return note[..at].clone() }
+        if length > limit { return text[..at].clone() }
     }
-    note.clone()
+    text.clone()
 }
 
 priv fn utf16_len(text: str) -> u64 {

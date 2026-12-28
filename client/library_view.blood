@@ -1,16 +1,18 @@
 /// The library: a grid of covers, or an invitation when it is empty.
 namespace client
 
-pub fn library_section(library: Library, filter: Filter, failed_covers: Vec<str>) -> html.Html {
-    if library.entries.is_empty() { return empty(EMPTY_LIBRARY) }
+pub fn library_section(library: Library, filter: Filter, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
+    if library.entries.is_empty() { return empty(if playlist is .None { EMPTY_LIBRARY } else { EMPTY_PLAYLIST }) }
     let entries = library.shown(filter)
     let manual = library.order.choice.sort == .Manual
-    if entries.is_empty() && filter is .Only(status) { return empty(empty_status(status)) }
-    let tiles = [tile(entry, failed_covers, manual) for entry in entries]
+    if entries.is_empty() && filter is .Only(status) {
+        return empty(if playlist is .None { empty_status(status) } else { empty_playlist_status(status) })
+    }
+    let tiles = [tile(entry, playlist, failed_covers, manual) for entry in entries]
     let list = html.Attrs.new().set("data-sort", library.order.choice.sort.key())
     if manual { list = list.set("data-drop", "dropGame") }
     html"""
-        <ul id="library" aria-label="$LIBRARY" $list>$tiles</ul>
+        <ul id="library" aria-label="${if playlist is .Some(open) { open.name.clone() } else { LIBRARY.clone() }}" $list>$tiles</ul>
         """
 }
 
@@ -26,7 +28,7 @@ pub fn cover_button(entry_id: str) -> str { "cover-$entry_id" }
 /// The id of the button that removes an entry.
 pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
 
-priv fn tile(entry: Entry, failed_covers: Vec<str>, manual: bool) -> html.Html {
+priv fn tile(entry: Entry, playlist: Option<Listed>, failed_covers: Vec<str>, manual: bool) -> html.Html {
     let name = entry.game.name
     html"""
         <li id="entry-${entry.id}" data-id="${entry.id}" data-status="${entry.status.key()}">
@@ -39,15 +41,21 @@ priv fn tile(entry: Entry, failed_covers: Vec<str>, manual: bool) -> html.Html {
             ${rating_mark(entry.rating)}
             ${status_control(entry)}
             ${if manual { move_control(entry) } else { html.Html.empty() }}
-            ${remove_form(entry, html.Attrs.new().set("id", remove_button(entry.id)))}
+            ${removal(entry, playlist)}
         </li>
         """
 }
 
-pub fn remove_form(entry: Entry, button: html.Attrs) -> html.Html {
+/// In a playlist the button leaves the library alone.
+priv fn removal(entry: Entry, playlist: Option<Listed>) -> html.Html {
+    if playlist is .Some(open) { return take_out_form(entry, open) }
+    remove_form(entry, REMOVE, html.Attrs.new().set("id", remove_button(entry.id)))
+}
+
+pub fn remove_form(entry: Entry, text: str, button: html.Attrs) -> html.Html {
     html"""
         <form data-event="removeGame">
-            <button name="id" value="${entry.id}" aria-label="${remove_label(entry.game.name)}" $button>$REMOVE</button>
+            <button name="id" value="${entry.id}" aria-label="${remove_label(entry.game.name)}" $button>$text</button>
         </form>
         """
 }

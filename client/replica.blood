@@ -14,7 +14,8 @@ pub fn Replica.new(move library: Library, move changed: std.Map<str, u64>) -> Re
     for entry in library.entries {
         if !changed.contains(entry.id) { changed.insert(entry.id.clone(), 0) }
     }
-    library.order.complete(library.entries)
+    library.order.complete([entry.id.clone() for entry in library.entries])
+    library.playlists.for_each_mut { _, mut playlist => playlist.order.complete(playlist.games.keys()) }
     Replica { library, changed }
 }
 
@@ -41,6 +42,7 @@ fn later_than(last: u64, now: u64) -> u64 { std.num.max(now, last.saturating_add
 pub fn merge(mine: Replica, theirs: Replica) -> Replica {
     let merged = theirs.clone()
     merged.library.order = mine.library.order.merge(theirs.library.order)
+    merged.library.playlists = std.Map.union_with(mine.library.playlists.clone(), theirs.library.playlists.clone()) { move a, move b => a.merge(b) }
     for (id, at) in mine.changed.entries() {
         let known = theirs.changed.get_cloned(id)
         if known is .None || at > (known ?? 0) {

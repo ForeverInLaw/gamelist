@@ -1,0 +1,133 @@
+/// Playlists changed in two tabs. The tab that saves last has not heard of the other's save yet.
+namespace client
+
+/// Both show the library, One, Two and Three, with the first two in p1.
+fn two_playlist_tabs() -> (App, App) fails { std.json.Bad, std.NotFound } {
+    let first = library_of(["One", "Two", "Three"])
+    let _ = create(mut first, "p1", "Co-op")
+    for id in ["a1", "a2"] { let _ = choose(mut first, id, "p1", true)? }
+    let document = saved_document(sort_by(mut first, "manual")?)?
+    let _ = show_library(mut first)?
+    (first, opened(.Some(document)))
+}
+
+/// Lets the tabs hear of each other until neither has anything to save. Returns the playlists, the same in both.
+fn agree(mut early: App, mut late: App, last: str) -> str fails { std.NotFound } {
+    let document = last.clone()
+    let repaired = hears(mut early, document)
+    if is_saving(repaired) { document = saved_document(repaired)? }
+    let settled = hears(mut late, document)
+    assert !is_saving(settled)
+    assert playlists(settled) == playlists(repaired)
+    assert playlists(next_reply(document)) == playlists(repaired)
+    playlists(settled)
+}
+
+/// What p1 shows when it is opened from this document.
+fn games_of(app: App) -> str fails { std.json.Bad } {
+    let looked = opened(.Some(write_document(app.replica)))
+    shown(open_playlist(mut looked, "p1")?)
+}
+
+test "playlists created in two tabs at once are both there, also with the same name" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = create(mut one, "p2", "Solo")
+    let _ = show_library(mut one)?
+    let last = saved_document(create(mut two, "p3", "Solo"))?
+    let _ = show_library(mut two)?
+    assert agree(mut one, mut two, last)? == "Co-op 2, Solo 0, Solo 0"
+}
+
+test "a name, a game added, a game taken out and a move made at once are all kept" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = rename(mut one, "p1", "Friends")
+    let _ = choose(mut one, "a3", "p1", true)?
+    let _ = open_playlist(mut two, "p1")?
+    let _ = choose(mut two, "a1", "p1", false)?
+    let _ = choose(mut two, "a1", "p1", true)?
+    let last = saved_document(drop_game(mut two, "a2", "after", "a1")?)?
+    let _ = show_library(mut two)?
+    assert agree(mut one, mut two, last)? == "Friends 3"
+    assert games_of(one)? == "a3 a1 a2"
+    assert games_of(two)? == "a3 a1 a2"
+}
+
+test "the later of two names, and the later word on one game, hold" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = rename(mut one, "p1", "First")
+    let _ = choose(mut one, "a1", "p1", false)?
+    let _ = rename(mut two, "p1", "Second")
+    let _ = rename(mut two, "p1", "Third")
+    let _ = choose(mut two, "a1", "p1", false)?
+    let last = saved_document(choose(mut two, "a1", "p1", true)?)?
+    assert agree(mut one, mut two, last)? == "Third 2"
+}
+
+test "a playlist deleted in one tab stays deleted whatever the other does with it at once" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = delete(mut one, "p1")
+    let _ = open_playlist(mut two, "p1")?
+    let _ = rename(mut two, "p1", "Friends")
+    let _ = choose(mut two, "a3", "p1", true)?
+    let last = saved_document(add(mut two, "b1", "Hades"))?
+    assert agree(mut one, mut two, last)? == ""
+    assert shown(show_all(mut two)?) == "b1 a3 a2 a1"
+
+    // Undo brings back what the other tab did too.
+    let undone = send(mut one, .UndoRemove)
+    assert playlists(undone) == "[Friends 4]"
+    assert playlists(hears(mut two, saved_document(undone)?)) == "Friends 4"
+}
+
+test "a deletion can be undone after a new visit elsewhere" {
+    let (one, _) = two_playlist_tabs()?
+    let visitor = opened(.Some(saved_document(delete(mut one, "p1"))?))
+    let document = saved_document(add(mut visitor, "b1", "Hades"))?
+    let kept = hears(mut one, document)
+    assert playlists(kept) == ""
+    let settled = hears(mut visitor, saved_document(kept)?)
+    assert !is_saving(settled)
+    let undone = send(mut one, .UndoRemove)
+    assert playlists(undone) == "[Co-op 2]"
+    assert playlists(hears(mut visitor, saved_document(undone)?)) == "Co-op 2"
+}
+
+test "an open playlist that another tab deletes gives way to the library and says why" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = open_playlist(mut two, "p1")?
+    let _ = send(mut two, .StartRename)
+    let reply = hears(mut two, saved_document(delete(mut one, "p1"))?)
+    assert shown(reply) == "a3 a2 a1"
+    assert reply.html.contains("Co-op was deleted in another tab")
+    // The field that had the focus is gone.
+    assert reply.commands == [.Focus { id: "show-library" }]
+    assert reply.html.contains("id=\"show-library\" aria-pressed=\"true\"")
+    // The next one does not open as if it were being renamed.
+    let _ = create(mut two, "p2", "Solo")
+    assert !open_playlist(mut two, "p2")?.html.contains("renamePlaylist")
+}
+
+test "a game removed in one tab while the other puts it into a playlist is gone, and undo returns it there too" {
+    let (one, two) = two_playlist_tabs()?
+    let _ = remove(mut one, "a3")
+    let last = saved_document(choose(mut two, "a3", "p1", true)?)?
+    assert agree(mut one, mut two, last)? == "Co-op 2"
+    let undone = send(mut one, .UndoRemove)
+    assert playlists(undone) == "Co-op 3"
+    assert playlists(hears(mut two, saved_document(undone)?)) == "Co-op 3"
+}
+
+test "a removed game that is found again in two tabs is in the playlist it was added to in one of them" {
+    let one = found(DOOM)
+    let two = found(DOOM)
+    let add_doom = "{\"type\":\"addFoundGame\",\"id\":\"7351\"}"
+    let _ = create(mut one, "p1", "Co-op")
+    let _ = press(mut one, add_doom)?
+    let _ = hears(mut two, saved_document(remove(mut one, "catalog-7351"))?)
+    let _ = press(mut one, add_doom)?
+    let _ = show_library(mut one)?
+    // Later than in the first tab, but not a change to the playlist.
+    let context = Context { new_id: "unused", now: 1_700_000_005_000 }
+    let last = saved_document(two.step(.AddFoundGame { id: "7351" }, context))?
+    assert agree(mut one, mut two, last)? == "Co-op 1"
+}
