@@ -1,0 +1,24 @@
+name: gamelist
+
+services:
+  site:
+    build: .
+    # A failure at run time in Blood ends the process, so Docker must bring it back.
+    restart: unless-stopped
+    init: true
+    # Never published on a public address: a tunnel is the only way in.
+    ports: ["127.0.0.1:${GAMELIST_PORT:-8791}:8080"]
+    cpus: 1
+    mem_limit: 256m
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      start_interval: 500ms
