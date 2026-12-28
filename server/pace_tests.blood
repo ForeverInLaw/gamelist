@@ -1,0 +1,81 @@
+/// The limits of IGDB: 4 requests a second, 8 at once. Seen from its side, in a record of what reached it.
+namespace server
+
+/// One request to IGDB.
+@derive(Copy)
+struct Call {
+    began: u64
+    ended: u64
+}
+
+shareable service Record {
+    /// In the order the requests ended.
+    fn calls() -> Vec<Call>
+}
+
+/// Writes down when IGDB is asked. Each of its answers takes `answer_time`.
+layer Record.OfIgdb(answer_time: std.time.Duration): http.Client, Record needs { http.Client, std.sys.Clock } {
+    let seen: std.sync.Shared<std.sync.Mutex<Vec<Call>>> = no_calls()
+
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        if !req.url.contains("api.igdb.com") { return http.Client.open(req)? }
+        let began = std.sys.Clock.now()
+        std.sys.Clock.sleep(answer_time)
+        let ended = std.sys.Clock.now()
+        seen.with_mutex { mut c => c.push(Call { began, ended }) }
+        http.Client.open(req)?
+    }
+
+    fn calls() -> Vec<Call> { seen.with_mutex { c => c.clone() } }
+
+    fn read_body(mut handle: http.BodyHandle, max_bytes: u64) -> http.ClientBodyChunk fails { http.ClientError } {
+        http.Client.read_body(mut handle, max_bytes)?
+    }
+    fn close_body(move handle: http.BodyHandle) fails { http.ClientError } { http.Client.close_body(move handle)? }
+    fn execute_all(reqs: [http.ClientRequest], max_in_flight: u64) -> Vec<Result<http.ClientResponse, http.ClientError>> {
+        http.Client.execute_all(reqs, max_in_flight)
+    }
+}
+
+fn no_calls() -> std.sync.Shared<std.sync.Mutex<Vec<Call>>> { std.sync.Shared.new_mutex<Vec<Call>>([]) }
+
+/// The most requests that began within any one second.
+fn most_in_a_second(calls: Vec<Call>) -> u64 {
+    let most: u64 = 0
+    for first in calls {
+        let count: u64 = 0
+        for c in calls { if c.began >= first.began && c.began < first.began + SECOND { count += 1 } }
+        most = std.num.max(most, count)
+    }
+    most
+}
+
+/// The most requests that were open at one moment.
+fn most_open(calls: Vec<Call>) -> u64 {
+    let most: u64 = 0
+    for last in calls {
+        let count: u64 = 0
+        for c in calls { if c.began <= last.began && c.ended > last.began { count += 1 } }
+        most = std.num.max(most, count)
+    }
+    most
+}
+
+const GAMES: str = "/v4/games"
+
+test "searches, refused tokens and games by id share four requests a second" {
+    provide {
+        Offline, http.Client.Stub(.empty()), Record.OfIgdb(std.time.millis(10)), ByToken,
+        Twitch.App(move "id", move "secret"), Site(move "/web"),
+    } {
+        twitch_gives("t1", ["t1"])
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$HADES]")
+        for _ in 0..4 { assert status()? == 200 }
+        for id in 1u64..5 { assert Catalog.games([id])?.len() == 1 }
+        std.sys.Clock.Test.advance(std.time.seconds(3_600))
+        twitch_gives("t2", ["t2"])
+        for _ in 0..4 { assert status()? == 200 }
+        assert Record.calls().len() == 13
+        assert most_in_a_second(Record.calls()) == 4
+    }
+}

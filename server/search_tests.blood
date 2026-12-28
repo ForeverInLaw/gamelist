@@ -42,7 +42,7 @@ layer Journal.Kept: std.sys.Stdio, Journal {
 fn empty_text() -> std.sync.Shared<std.sync.Mutex<str>> { std.sync.Shared.new_mutex<str>("") }
 
 /// Everything the server needs that takes no arguments, with its own files, clock and log.
-bundle Offline = { std.sys.MemFs, std.sys.Clock.Test, Journal.Kept, Catalog.Igdb }
+bundle Offline = { std.sys.MemFs, std.sys.Clock.Test, Journal.Kept, Pace.OfIgdb, Catalog.Igdb, Catalog.Cached }
 
 fn look_for(text: str) -> http.TestRes needs { http.Exchange } fails { http.RouteConflict } {
     let path = "/api/search?"
@@ -77,8 +77,8 @@ test "every typed word may be a part of a word, in the title or in another title
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         let _ = look_for(" Baldur’s   gate: ")?
         let query = asked()?
-        assert query.count(r#"name ~ *"Baldur's"* & name ~ *"gate"* &"#) == 3
-        assert query.contains(r#"name ~ "Baldur's gate" &"#)
+        assert query.count(r#"name ~ *"baldur's"* & name ~ *"gate"* &"#) == 3
+        assert query.contains(r#"name ~ "baldur's gate" &"#)
         assert query.count("query games ") == 2
         assert query.count("query alternative_names ") == 2
     }
@@ -118,7 +118,7 @@ test "the letters е and ё are taken for each other" {
     provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         let _ = look_for("Звёздные войны")?
-        assert asked()?.contains(r#"name ~ *"Зв_здны_"* & name ~ *"войны"*"#)
+        assert asked()?.contains(r#"name ~ *"зв_здны_"* & name ~ *"войны"*"#)
     }
 }
 

@@ -39,7 +39,7 @@ pub fn main() -> u8 {
         try {
             provide {
                 http.SseHub.None, http.Ticker.None, http.PipeLane.None,
-                Twitch.App(move client_id, move client_secret), Catalog.Igdb,
+                Twitch.App(move client_id, move client_secret), Pace.OfIgdb, Catalog.Igdb, Catalog.Cached,
                 SiteWorker(WEB_ROOT.clone()), Site(WEB_ROOT.clone()),
             } {
                 serve()?

@@ -37,7 +37,10 @@ fn twitch_calls() -> u64 needs { http.ClientStubCtrl } {
     calls
 }
 
-fn status() -> u16 needs { http.Exchange } fails { http.RouteConflict } { look_for("hades")?.status }
+/// Searches for something new, so that no kept answer is used.
+fn status() -> u16 needs { http.Exchange, http.ClientStubCtrl } fails { http.RouteConflict } {
+    look_for("hades ${http.ClientStubCtrl.request_count()}")?.status
+}
 
 test "one token serves many searches; Twitch and IGDB get what they ask for" {
     provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
