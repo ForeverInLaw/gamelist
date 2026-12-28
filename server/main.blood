@@ -1,0 +1,56 @@
+/// Starts the site and stops it on SIGINT or SIGTERM.
+namespace server
+
+/// Both are fixed by the image; see the Dockerfile.
+const PORT: u16 = 8080
+const WEB_ROOT: str = "/srv/web"
+
+priv fn serve()
+    needs {
+        http.Exchange, http.WorkerHandler, http.SseHub, http.Ticker, http.PipeLane, std.tasks.Tasks,
+        std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals, std.sys.Stdio,
+    }
+    fails { std.sys.IoError, http.RouteConflict, http.WorkerLimitExceeded }
+{
+    let signals = std.sys.Signals.open([.Int, .Term])?
+    defer signals.close() ?? ()
+    let pool = http.WorkerPool.new(http.WorkerConfig { workers: 8, offload: http.OffloadOptions { max_in_flight: 32 } })?
+    defer pool.release()
+    // Cloudflare adds its own headers to what the browser sends.
+    let config = http.Config { max_head: 16_384, max_headers: 64 }
+    let (server, handle) = http.BoundServer.bind(http.ServerConfig { addr: http.ANY_ADDR, port: PORT, config })?
+    defer handle.release()
+    std.sys.Stdio.eprintln("listening on $PORT")
+    provide { http.WorkerLane.FromPool(pool) } {
+        scope {
+            let workers = fork { pool.run() }
+            defer workers.join_ok()
+            defer pool.close()
+            server.run_on_signals(signals)?
+        }
+    }
+    std.sys.Stdio.eprintln("stopped")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try {
+            provide {
+                http.SseHub.None, http.Ticker.None, http.PipeLane.None,
+                SiteWorker(WEB_ROOT.clone()), Site(WEB_ROOT.clone()),
+            } {
+                serve()?
+            }
+            0
+        } catch {
+            std.sys.IoError { path, kind } => {
+                std.sys.Stdio.eprintln("server: $path $kind")
+                1
+            }
+            _ => {
+                std.sys.Stdio.eprintln("server: bad setup")
+                1
+            }
+        }
+    }
+}

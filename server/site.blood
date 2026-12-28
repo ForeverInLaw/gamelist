@@ -1,0 +1,40 @@
+/// What the server answers: the page, its assets, and the headers on every response.
+namespace server
+
+const HOME: u32 = 0
+const ASSET: u32 = 1
+
+const CONTENT_SECURITY_POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+/// Files come from `web_root` on the reactor thread. A route that waits for another server must be
+/// added with `.Worker {}` instead: one slow answer here holds up every visitor.
+pub layer Site(move web_root: str): http.Exchange needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", HOME)?
+        b.add(.Get, "/assets/*path", ASSET)?
+    }
+
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        .Reply(answer(web_root, req))
+    }
+
+    fn on_send(_meta: http.RequestMeta, mut head: http.ResponseHead) {
+        head.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY) ?? ()
+        head.headers.set("Referrer-Policy", "no-referrer") ?? ()
+    }
+}
+
+/// Answers the `.Worker {}` routes on the pool threads.
+pub layer SiteWorker(move web_root: str): http.WorkerHandler needs { std.sys.Fs } {
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        .Reply(answer(web_root, req))
+    }
+}
+
+priv fn answer(web_root: str, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    if http.unmatched_response(req) is .Some(refusal) { return refusal }
+    let path = if req.route_id() == ASSET { "/${req.param(0) ?? ""}" } else { "/index.html" }
+    // Asset names carry no version, so the browser must ask before it reuses one.
+    let options = http.FileOptions { cache_control: .Some("no-cache") }
+    http.serve_file(std.path.OsPath.from_str(web_root), path, req, options)
+}
