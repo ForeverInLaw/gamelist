@@ -1,0 +1,171 @@
+/// The catalog on top of IGDB (https://api-docs.igdb.com).
+namespace server
+
+pub layer Catalog.Igdb: Catalog needs { http.Client, Twitch, std.sys.Stdio } {
+    fn search(text: str) -> Vec<Game> fails { CatalogError } {
+        let words = words_of(text)
+        if words.is_empty() { return [] }
+        let parts: Vec<Part> = ask("multiquery", search_query(words))?
+        best(plain(text), parts)
+    }
+
+    fn games(ids: Vec<u64>) -> Vec<Game> fails { CatalogError } {
+        if ids.is_empty() { return [] }
+        let list = std.text.join(["$id" for id in ids], ",")
+        // Without a limit IGDB sends 10. The type does not matter here: whoever has the id wants that game.
+        let rows: Vec<Row> = ask("games", "fields $FIELDS; where id = ($list); limit 500;")?
+        [row.snapshot() for row in rows]
+    }
+}
+
+/// The answer to one of the questions in `search_query`.
+@derive(std.Json)
+priv struct Part {
+    result: Vec<Hit>
+}
+
+/// Either a game, or another title of the game in `game`.
+@derive(std.Json)
+priv struct Hit {
+    @std.Json(flatten)
+    row: Row
+    game: Option<Row> = .None
+}
+
+/// A game as IGDB has it. What IGDB does not know is missing.
+@derive(std.Json)
+priv struct Row {
+    id: u64
+    name: str
+    total_rating_count: u64 = 0
+    /// Unix seconds.
+    first_release_date: Option<i64> = .None
+    cover: Option<Cover> = .None
+    platforms: Vec<Platform> = []
+    genres: Vec<Genre> = []
+}
+
+@derive(std.Json)
+priv struct Cover {
+    image_id: str
+}
+
+@derive(std.Json)
+priv struct Platform {
+    name: str
+    abbreviation: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct Genre {
+    name: str
+}
+
+const MOST_RESULTS: u64 = 20
+
+priv struct Candidate {
+    game: Game
+    score: i64
+}
+
+/// The games of all parts, each once, the likeliest first.
+priv fn best(typed: str, parts: Vec<Part>) -> Vec<Game> {
+    let found: Vec<Candidate> = []
+    for part in parts {
+        for hit in part.result {
+            let candidate = hit.candidate(typed)
+            if found.find_index({ c => c.game.id == candidate.game.id }) is .Some(at) {
+                found[at].score = std.num.max(found[at].score, candidate.score)
+            } else {
+                found.push(candidate)
+            }
+        }
+    }
+    found.sort_by { a, b => if a.score == b.score { a.game.id.cmp(b.game.id) } else { b.score.cmp(a.score) } }
+    found.truncate(MOST_RESULTS)
+    [c.game.clone() for c in found]
+}
+
+priv fn Hit.candidate(hit: Hit, typed: str) -> Candidate {
+    let points = closeness(typed, plain(hit.row.name))
+    let .Some(game) = hit.game else {
+        return Candidate { game: hit.row.snapshot(), score: score(points, hit.row.total_rating_count) }
+    }
+    // Another title counts a little less than the game's own name.
+    points = std.num.max(points - 1, closeness(typed, plain(game.name)))
+    Candidate { game: game.snapshot(), score: score(points, game.total_rating_count) }
+}
+
+priv fn Row.snapshot(row: Row) -> Game {
+    Game {
+        id: row.id,
+        name: row.name.clone(),
+        year: if row.first_release_date is .Some(seconds) { year_of(seconds) } else { .None },
+        platforms: [p.abbreviation.clone() ?? p.name.clone() for p in row.platforms],
+        genres: [g.name.clone() for g in row.genres],
+        cover: if row.cover is .Some(cover) { cover_url(cover.image_id) } else { .None },
+    }
+}
+
+priv fn year_of(seconds: i64) -> Option<u32> {
+    let day = seconds.div_floor(86_400)
+    if day < std.time.CIVIL_MIN_DAY || day > std.time.CIVIL_MAX_DAY { return .None }
+    let year = std.time.civil_from_days(day).year
+    if year < 1000 || year > 9999 { return .None }
+    .Some(year.to_u32())
+}
+
+/// Sizes: https://api-docs.igdb.com/#images. JPEG is the lightest of the formats on offer.
+priv fn cover_url(image_id: str) -> Option<str> {
+    for byte in std.bytes.of_str(image_id) {
+        if !std.text.is_ascii_alnum(byte) && byte != '_' { return .None }
+    }
+    .Some("https://images.igdb.com/igdb/image/upload/t_cover_big/$image_id.jpg")
+}
+
+/// Asks IGDB, with a new token if it refuses the one in use. A limit shared by all visitors belongs in `send`.
+priv fn ask<T: std.Json>(endpoint: str, query: str) -> T
+    needs { http.Client, Twitch, std.sys.Stdio }
+    fails { CatalogError }
+{
+    let access = Twitch.access(.None)?
+    let reply = send(endpoint, query, access)?
+    if reply.status == 401 { reply = send(endpoint, query, Twitch.access(.Some(access.token))?)? }
+    if reply.status == 429 { fail .Busy }
+    if reply.status != 200 {
+        std.sys.Stdio.eprintln("igdb: status ${reply.status}")
+        fail .Unavailable
+    }
+    std.json.decode_bytes<T>(reply.bytes()) catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("igdb: the answer does not parse")
+            fail .Unavailable
+        }
+    }
+}
+
+/// Every request to IGDB goes through here.
+priv fn send(endpoint: str, query: str, access: Access) -> http.ClientResponse
+    needs { http.Client, std.sys.Stdio }
+    fails { CatalogError }
+{
+    try {
+        let request = http.ClientRequest.post("https://api.igdb.com/v4/$endpoint")
+            .with_text_body(query)
+            .with_header("Content-Type", "text/plain; charset=utf-8")?
+            .with_header("Client-ID", access.client_id)?
+            .with_bearer(access.token)?
+            .with_timeout(http.ClientTimeout { total_ms: 4_000 })
+            .with_max_response_bytes(2_000_000)
+        http.Client.execute(request)?
+    } catch {
+        http.ClientError.Request { kind, .. } => {
+            std.sys.Stdio.eprintln("igdb: $kind")
+            fail .Unavailable
+        }
+        _ => {
+            std.sys.Stdio.eprintln("igdb: the request failed")
+            fail .Unavailable
+        }
+    }
+}

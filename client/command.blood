@@ -8,6 +8,10 @@ pub enum Command {
     Save { document: str }
     /// Give the visitor a file.
     Download { name: str, text: str }
+    /// Ask the server for games. Answered later by `SearchAnswered` with the same `request`.
+    Search { request: str, text: str }
+    /// Put a text into a field.
+    Fill { id: str, text: str }
     /// Empty the fields of a form.
     ResetForm { id: str }
     /// Open a dialog over the page. The next page without it closes it.

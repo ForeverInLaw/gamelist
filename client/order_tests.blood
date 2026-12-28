@@ -68,6 +68,18 @@ test "the manual order starts as the newest first, and a new game goes to its to
     assert shown(add(mut app, "a5", "Five")) == "a5 a1 a4 a3 a2"
 }
 
+test "a game from the catalog goes to the top like any other, also when it comes back after a removal" {
+    let app = found(DOOM)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = sort_by(mut app, "manual")?
+    let add_doom = "{\"type\":\"addFoundGame\",\"id\":\"7351\"}"
+    // `shown` keeps two characters of an id.
+    assert shown(press(mut app, add_doom)?) == "ca a1"
+    let _ = drop_game(mut app, "catalog-7351", "after", "a1")?
+    let _ = send(mut app, .RemoveGame { id: "catalog-7351" })
+    assert shown(press(mut app, add_doom)?) == "ca a1"
+}
+
 test "a dropped game stands where it was let go" {
     let app = manual_four()?
     assert shown(drop_game(mut app, "a4", "after", "a2")?) == "a3 a2 a4 a1"
@@ -220,7 +232,7 @@ test "the sort chosen later holds in both tabs, and one change of sort does not 
 }
 
 test "a list saved before there was an order starts with the newest first, also in the manual one" {
-    let old = "{\"schema\":5,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":5}],\"changed\":{\"a1\":5,\"a2\":6}}"
+    let old = "{\"schema\":6,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":5}],\"changed\":{\"a1\":5,\"a2\":6}}"
     let app = App.new()
     let reply = send(mut app, .Opened { stored: .Some(old) })
     assert shown(reply) == "a2 a1"
@@ -229,7 +241,7 @@ test "a list saved before there was an order starts with the newest first, also 
 }
 
 test "places that this site cannot have given out do not stop it" {
-    let wild = "{\"schema\":6,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":6}],\"order\":{\"choice\":{\"at\":1,\"sort\":\"manual\"},\"places\":{\"a1\":{\"rank\":-9223372036854775808,\"at\":1},\"a2\":{\"rank\":9223372036854775807,\"at\":18446744073709551615}}}}"
+    let wild = "{\"schema\":7,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":6}],\"order\":{\"choice\":{\"at\":1,\"sort\":\"manual\"},\"places\":{\"a1\":{\"rank\":-9223372036854775808,\"at\":1},\"a2\":{\"rank\":9223372036854775807,\"at\":18446744073709551615}}}}"
     let app = App.new()
     assert shown(send(mut app, .Opened { stored: .Some(wild) })) == "a2 a1"
     assert shown(add(mut app, "a3", "Three")) == "a3 a2 a1"

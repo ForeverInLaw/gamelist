@@ -33,6 +33,7 @@ priv fn facts(game: Game) -> html.Html {
     let rows: Vec<html.Html> = []
     if game.year is .Some(year) { rows.push(fact(FACT_YEAR, "$year")) }
     if !game.platforms.is_empty() { rows.push(fact(FACT_PLATFORMS, std.text.join(game.platforms, ", "))) }
+    if !game.genres.is_empty() { rows.push(fact(FACT_GENRES, std.text.join(game.genres, ", "))) }
     if rows.is_empty() { return html.Html.empty() }
     html"""
         <dl>$rows</dl>

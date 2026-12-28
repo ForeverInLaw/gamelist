@@ -13,6 +13,10 @@ pub struct Entry {
     pub note: str = ""
 }
 
+/// The id of the entry for a game from the catalog. It is the same in every tab, so a game added in two
+/// of them at once is still one entry.
+pub fn catalog_entry(game_id: u64) -> str { "catalog-$game_id" }
+
 @derive(Eq, Show)
 pub struct Library {
     /// In the order they were added.

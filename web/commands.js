@@ -1,9 +1,14 @@
 // Carries out what the client asks for. One function per variant of `Command` in client/command.blood.
+import { askCatalog } from "./search.js";
 import { saveDocument } from "./storage.js";
 
 const commands = {
   save: ({ document }) => ({ type: saveDocument(document) ? "saved" : "saveFailed" }),
   download: ({ name, text }) => download(name, new Blob([text], { type: "application/json" })),
+  search: ({ request, text }, report) => {
+    askCatalog(text).then((answer) => report({ type: "searchAnswered", request, ...answer }));
+  },
+  fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
   showModal: ({ id }) => document.getElementById(id)?.showModal(),
   focus: ({ id }) => {
@@ -23,5 +28,5 @@ function download(name, blob) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
-/** Returns the event that tells the client how it went, if the command has one. */
-export const runCommand = (command) => commands[command.type](command);
+/** Returns the event that tells the client how it went, if there is one already. A later one goes to `report`. */
+export const runCommand = (command, report) => commands[command.type](command, report);

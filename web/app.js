@@ -29,7 +29,7 @@ function open(afterCrash) {
 function apply({ html, commands }) {
   if (isHeld()) waiting = html;
   else render(html);
-  commands.map(runCommand).filter(Boolean).forEach(deliver);
+  commands.map((command) => runCommand(command, report)).filter(Boolean).forEach(deliver);
 }
 
 function render(html) {
@@ -55,7 +55,7 @@ function render(html) {
 function release(drop) {
   guard(() => {
     if (drop) dispatch(drop);
-    else if (waiting !== undefined) render(waiting);
+    else if (waiting !== undefined) keeping(unsent, () => render(waiting));
   });
 }
 
@@ -76,14 +76,21 @@ function settle() {
   const form = unsent;
   unsent = undefined;
   clearTimeout(timer);
+  keeping(form, catchUp);
+  if (form) deliver(eventOf(form));
+}
+
+function keeping(form, work) {
   kept = form;
   try {
-    catchUp();
+    work();
   } finally {
     kept = undefined;
   }
-  if (form) deliver(eventOf(form));
 }
+
+/** Delivers an answer that took its time. What is being typed meanwhile waits for its own pause. */
+const report = (event) => guard(() => keeping(unsent, () => deliver(event)));
 
 function sendUnsent() {
   if (unsent) guard(settle);
@@ -142,7 +149,7 @@ root.addEventListener("keydown", (key) => {
 
 // A form that is also marked `data-autosend` needs no button. It goes in a pause of typing, on leaving a
 // field, before any other event, and when the page is left.
-const PAUSE = 400;
+const PAUSE = 300;
 root.addEventListener("input", ({ target }) => {
   if (!target.form?.matches("[data-autosend]")) return;
   unsent = target.form;
@@ -153,9 +160,10 @@ root.addEventListener("change", sendUnsent);
 addEventListener("pagehide", sendUnsent);
 document.addEventListener("visibilitychange", () => document.hidden && sendUnsent());
 
-// A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble.
+// A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble, and it
+// comes a little later: by then the dialog may be open again.
 root.addEventListener("close", ({ target }) => {
-  if (target.dataset.event) guard(() => dispatch({ type: target.dataset.event }));
+  if (target.dataset.event && !target.open) guard(() => dispatch({ type: target.dataset.event }));
 }, true);
 
 // A press outside a dialog closes it. Both ends of the press count: selecting text may end outside.

@@ -1,0 +1,40 @@
+/// Which of the found games was meant. IGDB cannot order by this: its own order puts obscure games first.
+namespace server
+
+/// A text as titles are compared: lower case, no accents, no punctuation, single spaces.
+priv fn plain(text: str) -> str {
+    let out = ""
+    for c in text.lower().chars() {
+        if c == 0x27 || c == 0x2019 || (c >= 0x300 && c <= 0x36F) { continue }
+        if is_separator(c) { out.push(" ") } else { out.push(without_accent(std.text.from_scalar(c))) }
+    }
+    std.text.join([word.clone() for word in out.split(" ") if !word.is_empty()], " ")
+}
+
+/// The accented letters that game titles use, and the letters people type instead.
+const ACCENTS: [(str, str); 15] = [
+    ("àáâãäåāăą", "a"), ("çćč", "c"), ("ďđð", "d"), ("èéêëēėęě", "e"), ("ìíîïīįı", "i"), ("łľ", "l"),
+    ("ñńň", "n"), ("òóôõöøōő", "o"), ("ř", "r"), ("śšş", "s"), ("ťţ", "t"), ("ùúûüūůű", "u"), ("ýÿ", "y"),
+    ("źżž", "z"), ("ё", "е"),
+]
+
+priv fn without_accent(letter: str) -> str {
+    if letter.len() == 1 { return letter.clone() }
+    for (accented, base) in ACCENTS { if accented.contains(letter) { return base.clone() } }
+    letter.clone()
+}
+
+/// How close a title is to what was typed, both `plain`. One point is worth a game known about three
+/// times better.
+priv fn closeness(typed: str, title: str) -> i64 {
+    if title == typed { return 4 }
+    if title.starts_with("$typed ") { return 2 }
+    if " $title ".contains(" $typed ") { return 1 }
+    if " $title".contains(" $typed") { return 0 }
+    -3
+}
+
+/// The place in the list, higher first. In thousandths, because fractions have no total order.
+priv fn score(closeness: i64, ratings: u64) -> i64 {
+    closeness * 1000 + ((1.0 + ratings.to_f64()).ln() * 1000.0).to_i64()
+}

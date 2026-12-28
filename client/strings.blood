@@ -11,7 +11,34 @@ const DOWNLOAD_LIST: str = "Download the list from this page"
 const STORED_FILE: str = "gamelist-saved.json"
 const LIST_FILE: str = "gamelist.json"
 const SAVE_REFUSED: str = "This browser refused to save your latest changes. They are only on this page for now, and closing it loses them. Removing games frees up space."
-const RETRY_SAVE: str = "Try again"
+const TRY_AGAIN: str = "Try again"
+
+/// Followed by a link to the source.
+const CREDIT: str = "Game data from"
+
+// The search
+const SEARCH: str = "Search games"
+const SEARCHING: str = "Searching…"
+const SEARCH_BUSY: str = "Too many searches at once. Wait a moment"
+const SEARCH_UNAVAILABLE: str = "Search is unavailable right now"
+const RESULTS: str = "Search results"
+const ADD: str = "Add"
+const IN_LIBRARY: str = "In library"
+const NAME_BY_HAND: str = "Add it yourself"
+
+fn found_notice(count: u64) -> str {
+    match count {
+        0 => "No games found"
+        1 => "1 game found"
+        _ => "$count games found"
+    }
+}
+
+/// The year tells games of the same name apart.
+fn add_label(game: Game, known: bool) -> str {
+    let name = if game.year is .Some(year) { "${game.name} ($year)" } else { game.name.clone() }
+    if known { "$IN_LIBRARY: $name" } else { "$ADD $name" }
+}
 
 // The manual form
 const GAME_NAME: str = "Game name"
@@ -25,7 +52,7 @@ const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
 
 // The library
 const LIBRARY: str = "Library"
-const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want to play, and it will be kept only in this browser."
+const EMPTY_LIBRARY: str = "Your library is empty. Find the first game you want to play, and it will be kept only in this browser."
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
@@ -63,6 +90,7 @@ const NO_RATING: str = "None"
 const NOTE: str = "Note"
 const FACT_YEAR: str = "Year"
 const FACT_PLATFORMS: str = "Platforms"
+const FACT_GENRES: str = "Genres"
 
 fn note_full(limit: u64) -> str { "Notes can be up to $limit characters long." }
 fn rating_text(rating: u8) -> str { "$rating/$TOP_RATING" }

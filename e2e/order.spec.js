@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Everything is on screen, so that the mouse can reach it. The tests that are about scrolling have a smaller screen.
+test.use({ viewport: { width: 1000, height: 2400 } });
+
 const library = (page) => page.getByRole("list", { name: "Library" });
 const names = (page) => library(page).getByRole("heading");
 const tile = (page, name) => library(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
@@ -87,7 +90,7 @@ test("a game is dragged by its cover with the mouse, stays the same element, and
   await expect(page.getByRole("dialog", { name: "One" })).toBeVisible();
 });
 
-test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card", async ({ browser }) => {
+test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card, and at the edge the page scrolls along", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 700 } });
   await start(page, "One", "Two", "Three", "Four", "Five", "Six");
   await page.evaluate(() => scrollTo(0, 400));
@@ -122,10 +125,23 @@ test("a finger drags a game after a short hold; without it the page scrolls and 
   await expect(names(page)).toHaveText(["Six", "Five", "Four", "Three", "One", "Two"]);
   expect(await page.evaluate(() => scrollY)).toBe(before);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.evaluate(() => scrollTo(0, 300));
+  const [held, heldX, heldY] = await onScreen();
+  await touch.down(heldX, heldY);
+  await page.waitForTimeout(350);
+  await touch.move(heldX, 690);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(450);
+  // Off the edge and off the bar with the last message.
+  await touch.move(heldX, 400);
+  await page.waitForTimeout(150);
+  await touch.up();
+  await expect(said(page)).toContainText(`${held} is now`);
   await page.close();
 });
 
 test("the keyboard moves a game, says where it is now, and stays with it", async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
   const added = Array.from({ length: 30 }, (_, at) => `Game ${at + 1}`);
   await start(page, ...added);
   const button = handle(page, "Game 30");
@@ -177,7 +193,6 @@ const wall = (page) => page.evaluate(() => {
 });
 
 test("in a wall of uneven tiles a game goes to where the pointer is and settles there", async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 2200 });
   await start(page, "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight");
   await wall(page);
   const order = async () => (await names(page).allTextContents()).join(" ");

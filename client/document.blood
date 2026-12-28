@@ -4,7 +4,7 @@ namespace client
 /// Raise it with every change to what is saved: a page from before the change then refuses the
 /// document instead of dropping what it does not know. A field added with a default needs no
 /// upgrade step, because older documents read as that default.
-const SCHEMA: u32 = 6
+const SCHEMA: u32 = 7
 
 @derive(std.Json, Eq, Show)
 priv struct Document {

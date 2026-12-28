@@ -4,11 +4,12 @@ html { scroll-padding-bottom: 4rem; }
 body { margin: 0 auto; max-width: 60rem; padding: 1rem 1rem 4rem; }
 /* In sight wherever the page is scrolled to. */
 #unsaved { background: Canvas; position: sticky; top: 0; }
+#search-field { max-width: 100%; }
 #add-game { display: grid; gap: 0.5rem; justify-items: start; }
 #add-game label { display: block; }
-#library { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); list-style: none; padding: 0; }
-#library li { min-width: 0; overflow-wrap: anywhere; }
-#library h2 { font-size: 1rem; }
+#library, #results { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); list-style: none; padding: 0; }
+#library li, #results li { min-width: 0; overflow-wrap: anywhere; }
+#library h2, #results h2 { font-size: 1rem; }
 .cover { aspect-ratio: 3 / 4; border: 1px solid; box-sizing: border-box; display: block; object-fit: cover; overflow: hidden; width: 100%; }
 span.cover { padding: 0.5rem; }
 #library button:has(.cover) { background: none; border: 0; color: inherit; cursor: pointer; display: block; font: inherit; padding: 0; text-align: start; width: 100%; }

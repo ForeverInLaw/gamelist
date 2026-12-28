@@ -1,0 +1,50 @@
+/// What IGDB is asked about a typed text. The language: https://api-docs.igdb.com/#apicalypse-1
+namespace server
+
+const LONGEST_TEXT: u64 = 100
+const MOST_WORDS: u64 = 8
+
+const FIELDS: str = "name,total_rating_count,cover.image_id,first_release_date,platforms.abbreviation,platforms.name,genres.name"
+
+/// Main games, standalone expansions, remakes, remasters, expanded games and ports. An edition points
+/// at the game it is a version of; remakes and remasters stay even when they do.
+const SHOWN: str = "game_type = (0,4,8,9,10,11) & (version_parent = null | game_type = (8,9))"
+
+/// The words to look for. They hold letters, digits, apostrophes and characters outside ASCII, so none
+/// can end the quotes around it or act as a wildcard.
+priv fn words_of(text: str) -> Vec<str> {
+    let cleaned = ""
+    let seen: u64 = 0
+    for c in text.chars() {
+        if seen == LONGEST_TEXT { break }
+        seen += 1
+        if c == 0x2019 { cleaned.push("'") } else if is_separator(c) { cleaned.push(" ") } else { cleaned.push_char(c) }
+    }
+    let words = [word.clone() for word in cleaned.split(" ") if !word.is_empty()]
+    words.truncate(MOST_WORDS)
+    words
+}
+
+priv fn is_separator(c: std.text.Char) -> bool {
+    if c < 128 { return !std.text.is_ascii_alnum(c.to_u8()) && c != 0x27 }
+    // The rest of the control characters, and the spaces, dashes and quotes of General Punctuation.
+    c <= 0xA0 || (c >= 0x2000 && c <= 0x206F) || c == 0x3000 || c == 0xFEFF
+}
+
+/// Four questions in one request. `search` would match whole words only, so titles are compared by
+/// their parts. "exact" keeps a little-known game that better known ones with the same word would push
+/// out. Alternative titles come unsorted, so the known games are asked for separately.
+priv fn search_query(words: Vec<str>) -> str {
+    // `_` stands for any one character: many Russian titles are spelled with either letter.
+    let patterns = [w.replace("ё", "_").replace("е", "_").replace("Ё", "_").replace("Е", "_") for w in words]
+    let named = std.text.join(["name ~ *\"$p\"*" for p in patterns], " & ")
+    let exact = std.text.join(patterns, " ")
+    let shown_by_title = SHOWN.replace("game_type", "game.game_type").replace("version_parent", "game.version_parent")
+    let fields_by_title = std.text.join(["game.$f" for f in FIELDS.split(",")], ",")
+    """
+    query games "names" { fields $FIELDS; where $named & $SHOWN; sort total_rating_count desc; limit 50; };
+    query games "exact" { fields $FIELDS; where name ~ "$exact" & $SHOWN; sort total_rating_count desc; limit 10; };
+    query alternative_names "known" { fields name,$fields_by_title; where $named & $shown_by_title & game.total_rating_count >= 20; limit 50; };
+    query alternative_names "titles" { fields name,$fields_by_title; where $named & $shown_by_title; limit 50; };
+    """
+}

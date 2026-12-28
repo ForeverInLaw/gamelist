@@ -38,6 +38,14 @@ test("a card opens over the page and closes with Escape, a press outside and its
 
   await cover(page, "Celeste").dblclick();
   await expect(card(page, "Celeste")).toBeVisible();
+
+  // The news of a closing comes later than the closing, here even after the next opening.
+  await cover(page, "Celeste").evaluate((button) => {
+    document.getElementById("card").close();
+    button.click();
+  });
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  await expect(card(page, "Celeste")).toBeVisible();
 });
 
 test("a rating is given by mouse, keyboard and touch, and is in the grid at once", async ({ browser }) => {

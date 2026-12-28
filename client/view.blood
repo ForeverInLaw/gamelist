@@ -12,6 +12,7 @@ pub fn page(app: App) -> html.Html {
         <h1>$TITLE</h1>
         $recovered
         $body
+        <footer id="credit"><p>$CREDIT <a href="https://www.igdb.com">IGDB.com</a></p></footer>
         """
 }
 
@@ -27,6 +28,7 @@ priv fn editor(app: App) -> html.Html {
     let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
     html"""
         $over_page
+        ${search_section(app.search, app.library, app.failed_covers)}
         ${manual_form(app.manual_errors)}
         ${navigation(app.library, app.filter)}
         ${if app.library.entries.is_empty() { html.Html.empty() } else { sort_control(app.library.order) }}

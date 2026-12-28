@@ -1,0 +1,129 @@
+/// The token IGDB wants, seen from the search: how often it is asked for, and what a visitor gets without one.
+namespace server
+
+/// Adds the token to the address of a request to IGDB, so that a stub can answer each token in its own way.
+layer ByToken: http.Client needs { http.Client } {
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        let .Some(signed) = req.headers.get("Authorization") else { return http.Client.open(req)? }
+        let marked = req.clone()
+        marked.url = "${req.url}?${signed.replace("Bearer ", "")}"
+        http.Client.open(marked)?
+    }
+
+    ..
+}
+
+/// Every request takes 15 seconds.
+layer Slow: http.Client needs { http.Client, std.sys.Clock } {
+    fn open(req: http.ClientRequest) -> http.OpenedResponse fails { http.ClientError } {
+        std.sys.Clock.sleep(std.time.seconds(15))
+        http.Client.open(req)?
+    }
+
+    ..
+}
+
+/// From now on Twitch hands out `text`, and IGDB takes only the tokens in `good`.
+fn twitch_gives(text: str, good: [str], expires_in: u64 = 5_000_000) needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.clear_routes()
+    http.ClientStubCtrl.on_post(TWITCH, 200, token(text, expires_in))
+    for one in good { http.ClientStubCtrl.on(.Post, .Target("$IGDB?$one"), 200, igdb(HADES)) }
+    http.ClientStubCtrl.on_post(IGDB, 401, r#"{"message":"Authorization Failure. Have you tried:"}"#)
+}
+
+fn twitch_calls() -> u64 needs { http.ClientStubCtrl } {
+    let calls: u64 = 0
+    for request in http.ClientStubCtrl.requests() { if request.url.contains(TWITCH) { calls += 1 } }
+    calls
+}
+
+fn status() -> u16 needs { http.Exchange } fails { http.RouteConflict } { look_for("hades")?.status }
+
+test "one token serves many searches; Twitch and IGDB get what they ask for" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        twitch_gives("t1", ["t1"])
+        for _ in 0..3 { assert status()? == 200 }
+        assert twitch_calls() == 1
+        let form = http.ClientStubCtrl.requests()[0]
+        assert form.body == .Text { data: "grant_type=client_credentials&client_id=id&client_secret=secret" }
+        assert form.headers.get("Content-Type") == .Some("application/x-www-form-urlencoded")
+        let last = http.ClientStubCtrl.requests()[3]
+        assert last.headers.get("Authorization") == .Some("Bearer t1")
+        assert last.headers.get("Client-ID") == .Some("id")
+    }
+}
+
+test "a token is renewed before it runs out" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        twitch_gives("t1", ["t1"], 100_000)
+        assert status()? == 200
+        std.sys.Clock.Test.advance(std.time.seconds(80_000))
+        assert status()? == 200
+        assert twitch_calls() == 1
+
+        twitch_gives("t2", ["t1", "t2"])
+        std.sys.Clock.Test.advance(std.time.seconds(19_000))
+        assert status()? == 200
+        assert http.ClientStubCtrl.requests()[4].url.ends_with("?t2")
+    }
+}
+
+test "a token due for renewal goes on working while Twitch is down" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        twitch_gives("t1", ["t1"], 100_000)
+        assert status()? == 200
+        std.sys.Clock.Test.advance(std.time.seconds(99_000))
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_post(TWITCH, 500, "")
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+        assert status()? == 200
+    }
+}
+
+test "a refused token is replaced and the same search still succeeds" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        twitch_gives("t1", ["t1"])
+        assert status()? == 200
+        std.sys.Clock.Test.advance(std.time.seconds(3_600))
+        twitch_gives("t2", ["t2"])
+        for _ in 0..2 { assert status()? == 200 }
+        assert twitch_calls() == 2
+    }
+}
+
+test "tokens refused again and again do not make the server ask for more of them" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        twitch_gives("t1", [])
+        for _ in 0..5 { assert status()? == 503 }
+        assert twitch_calls() == 1
+        std.sys.Clock.Test.advance(std.time.seconds(601))
+        twitch_gives("t2", ["t2"])
+        assert status()? == 200
+    }
+}
+
+test "when Twitch gives no token the search is unavailable, and Twitch gets a pause" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        http.ClientStubCtrl.on_post(TWITCH, 403, r#"{"status":403,"message":"invalid client secret"}"#)
+        for _ in 0..5 { assert status()? == 503 }
+        assert http.ClientStubCtrl.request_count() == 1
+        std.sys.Clock.Test.advance(std.time.seconds(11))
+        twitch_gives("t1", ["t1"])
+        assert status()? == 200
+    }
+}
+
+test "searches waiting for a slow Twitch do not each start over when it fails" {
+    provide { Offline, http.Client.Stub(.empty()), Slow, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+        http.ClientStubCtrl.on_post(TWITCH, 500, "")
+        for _ in 0..3 { assert status()? == 503 }
+        assert http.ClientStubCtrl.request_count() == 1
+    }
+}
+
+test "without keys the search is unavailable and nobody is asked" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "", move ""), Site(move "/web") } {
+        assert status()? == 503
+        assert http.ClientStubCtrl.request_count() == 0
+    }
+}

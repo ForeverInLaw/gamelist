@@ -53,7 +53,7 @@ pub fn remove_form(entry: Entry, button: html.Attrs) -> html.Html {
 }
 
 /// The year and the platforms, as far as they are known.
-priv fn details(game: Game) -> html.Html {
+pub fn details(game: Game) -> html.Html {
     let known: Vec<str> = []
     if game.year is .Some(year) { known.push("$year") }
     if !game.platforms.is_empty() { known.push(std.text.join(game.platforms, ", ")) }
