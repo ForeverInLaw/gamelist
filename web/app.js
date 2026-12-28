@@ -1,7 +1,8 @@
 // Connects the page to the client. The rules, the state and the HTML live in client/*.blood.
 import { Idiomorph } from "./vendor/idiomorph-0.8.0/idiomorph.esm.js";
 import { loadModule, startClient } from "./client.js";
-import { readDocument, runCommand } from "./commands.js";
+import { runCommand } from "./commands.js";
+import { onDocumentChange, readDocument, takeChange } from "./storage.js";
 
 const root = document.getElementById("app");
 
@@ -23,10 +24,24 @@ function apply({ html, commands }) {
     // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
     callbacks: { beforeAttributeUpdated: (name, _element, change) => !(name === "value" && change === "remove") },
   });
-  commands.forEach(runCommand);
+  commands.map(runCommand).filter(Boolean).forEach(deliver);
 }
 
+/**
+ * Sends an event, after what another tab has saved since. Two tabs can still save at the same instant;
+ * then each hears of the other's document, and the client saves the two together.
+ */
 function dispatch(event) {
+  catchUp();
+  deliver(event);
+}
+
+function catchUp() {
+  const change = takeChange();
+  if (change) deliver({ type: "stored", document: change.document });
+}
+
+function deliver(event) {
   let reply;
   try {
     reply = send(message(event));
@@ -68,4 +83,5 @@ guard(() => {
   if (loading instanceof Error) throw loading;
   module = loading;
   open(false);
+  onDocumentChange(() => guard(catchUp));
 });
