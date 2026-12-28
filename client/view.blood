@@ -1,0 +1,39 @@
+/// The page. Elements that must survive an update carry a stable `id`.
+namespace client
+
+const ADD_GAME_FORM: str = "add-game"
+
+pub fn page(library: Library, locked: bool, notice: Option<str>) -> html.Html {
+    let body = if locked { alert(UNREADABLE) } else { editor(library) }
+    let banner = if notice is .Some(text) { alert(text) } else { html.Html.empty() }
+    html"""
+        <h1>$TITLE</h1>
+        $banner
+        $body
+        """
+}
+
+priv fn alert(text: str) -> html.Html {
+    html"""
+        <p role="alert">$text</p>
+        """
+}
+
+priv fn editor(library: Library) -> html.Html {
+    let tiles = [tile(entry) for entry in library.entries]
+    tiles.reverse()
+    html"""
+        <form id="$ADD_GAME_FORM" data-event="addGame">
+            <label for="game-name">$GAME_NAME</label>
+            <input id="game-name" name="name" maxlength="200" autocomplete="off" required>
+            <button>$ADD_GAME</button>
+        </form>
+        <ul id="library" aria-label="$LIBRARY">$tiles</ul>
+        """
+}
+
+priv fn tile(entry: Entry) -> html.Html {
+    html"""
+        <li id="entry-${entry.id}">${entry.name}</li>
+        """
+}

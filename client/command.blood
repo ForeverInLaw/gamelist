@@ -1,0 +1,17 @@
+/// What the client asks the browser to do.
+namespace client
+
+@derive(std.Json, Eq, Show)
+@std.Json(tag: "type", rename_all: "camelCase")
+pub enum Command {
+    /// Keep the document; the next `Opened` event brings it back.
+    Save { document: str }
+    /// Empty the fields of a form.
+    ResetForm { id: str }
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Reply {
+    pub html: str
+    pub commands: Vec<Command>
+}

@@ -1,0 +1,32 @@
+/// The WebAssembly boundary: text in, text out, no rules. web/client.js is the other side of it.
+/// JS owns the handle and every buffer.
+namespace client.wasm
+
+priv struct Session {
+    app: client.App
+    reply: str
+}
+
+@export("gl_open")
+pub fn gl_open() -> u64 {
+    std.hot.box_new<Session>(Session { app: client.App.new(), reply: "" })
+}
+
+/// Takes one `Message` as JSON and returns the byte length of the JSON `Reply`,
+/// or 0 when the message is not valid.
+@export("gl_send")
+pub fn gl_send(session: u64, message: [u8]) -> u32 {
+    let decoded = std.json.decode_bytes<client.Message>(message) catch { std.json.Bad { .. } => return 0 }
+    std.hot.with_box_mut<Session, u32>(session) { mut s =>
+        s.reply = std.json.encode(s.app.step(decoded.event, decoded.context))
+        s.reply.len().to_u32()
+    }
+}
+
+/// Copies the last reply into `out`, which must be as long as `gl_send` said.
+@export("gl_read")
+pub fn gl_read(session: u64, mut out: [u8]) {
+    let s = std.hot.box_take<Session>(session)
+    defer std.hot.box_put<Session>(session, move s)
+    let _ = std.slice.copy_bytes(mut out, s.reply)
+}

@@ -1,0 +1,19 @@
+namespace client
+
+fn open_and_add(stored: str) -> Reply {
+    let app = opened(.Some(stored.clone()))
+    add(mut app, "a1", "Hades")
+}
+
+test "a document that cannot be read is reported and never overwritten" {
+    let damaged = open_and_add("{\"schema\":1,\"entr")
+    assert damaged.html.contains("role=\"alert\"")
+    assert !damaged.html.contains("<form")
+    assert damaged.commands.is_empty()
+}
+
+test "a document from a newer version is reported and never overwritten" {
+    let newer = open_and_add("{\"schema\":2,\"entries\":[]}")
+    assert newer.html.contains("role=\"alert\"")
+    assert newer.commands.is_empty()
+}

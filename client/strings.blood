@@ -1,0 +1,10 @@
+/// Every text the visitor reads, except what web/index.html must show when this module cannot run.
+/// Other files name these constants and never spell text out.
+namespace client
+
+const TITLE: str = "gamelist"
+const GAME_NAME: str = "Game name"
+const ADD_GAME: str = "Add game"
+const LIBRARY: str = "Library"
+const RECOVERED: str = "Something went wrong and the last change was lost. Your list is back as it was last saved."
+const UNREADABLE: str = "Your saved list could not be read. It has been left untouched in this browser."

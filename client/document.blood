@@ -1,0 +1,24 @@
+/// The one document kept in the browser.
+namespace client
+
+const SCHEMA: u32 = 1
+
+@derive(std.Json, Eq, Show)
+priv struct Document {
+    schema: u32
+    entries: Vec<Entry>
+}
+
+/// The text is damaged, or a newer version of the site wrote it.
+@derive(Copy, Eq, Show)
+pub struct Unreadable {}
+
+pub fn write_document(library: Library) -> str {
+    std.json.encode(Document { schema: SCHEMA, entries: library.entries.clone() })
+}
+
+pub fn read_document(text: str) -> Library fails { Unreadable } {
+    let document = std.json.decode<Document>(text) catch { std.json.Bad { .. } => fail Unreadable {} }
+    if document.schema != SCHEMA { fail Unreadable {} }
+    Library { entries: document.entries }
+}

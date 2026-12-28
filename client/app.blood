@@ -1,0 +1,42 @@
+/// The whole client: an event goes in, the page and the commands for the browser come out.
+namespace client
+
+pub struct App {
+    priv library: Library
+    /// The saved document could not be read. Nothing may be saved over it.
+    priv locked: bool
+    /// Shown until the next event.
+    priv notice: Option<str>
+}
+
+pub fn App.new() -> App { App { library: Library { entries: [] }, locked: false, notice: .None } }
+
+/// Applies one event. The reply always holds the whole page.
+pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply {
+    app.notice = .None
+    let commands = match move event {
+        .Opened { stored, after_crash } => app.open(stored, after_crash)
+        .AddGame { name } => app.add_game(name, context.new_id)
+    }
+    Reply { html: page(app.library, app.locked, app.notice).into_str(), commands }
+}
+
+priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Command> {
+    if after_crash { app.notice = .Some(RECOVERED) }
+    if stored is .Some(text) {
+        app.library = read_document(text) catch {
+            Unreadable {} => {
+                app.locked = true
+                return []
+            }
+        }
+    }
+    []
+}
+
+priv fn App.add_game(mut app: App, name: str, id: str) -> Vec<Command> {
+    let title = name.trim()
+    if app.locked || title.is_empty() { return [] }
+    app.library.add(Entry { id: id.clone(), name: title.clone() })
+    [.Save { document: write_document(app.library) }, .ResetForm { id: ADD_GAME_FORM }]
+}
