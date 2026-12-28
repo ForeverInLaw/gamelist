@@ -32,6 +32,9 @@ test "every answer carries the content security policy" {
             assert policy.contains("default-src 'none'")
             assert policy.contains("script-src 'self' 'wasm-unsafe-eval'")
             assert !policy.contains("unsafe-inline")
+            // Covers may come from anywhere on the web, and nothing else may.
+            assert policy.contains("img-src http: https:;")
+            assert policy.count("https:") == 1
         }
     }
 }
