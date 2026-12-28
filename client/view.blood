@@ -22,20 +22,23 @@ priv fn alert(text: str) -> html.Html {
 }
 
 priv fn editor(app: App) -> html.Html {
+    // An open card covers the page and everything on it.
+    let warning = save_warning(app.saving)
+    let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
     html"""
-        ${save_warning(app.saving)}
+        $over_page
         ${manual_form(app.manual_errors)}
         ${navigation(app.library, app.filter)}
         ${library_section(app.library, app.filter, app.failed_covers)}
         ${toast(app.notice)}
-        ${open_game(app)}
+        ${open_game(app, in_card)}
         """
 }
 
-priv fn open_game(app: App) -> html.Html {
+priv fn open_game(app: App, warning: html.Html) -> html.Html {
     let .Some(id) = app.card else { return html.Html.empty() }
     let .Some(entry) = app.library.get(id) else { return html.Html.empty() }
-    card(entry, app.failed_covers)
+    card(entry, app.failed_covers, warning)
 }
 
 /// The status element is always there, because screen readers announce only changes inside it.

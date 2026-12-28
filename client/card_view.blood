@@ -2,14 +2,16 @@
 namespace client
 
 const CARD: str = "card"
+const CARD_CLOSE: str = "card-close"
 priv const CARD_NAME: str = "card-name"
 
-/// The browser runs the dialog: `Command.ShowModal` opens it, and closing it sends `Event.CloseCard`.
-/// The wrapper covers all of it, so a press on the dialog itself is a press outside.
-pub fn card(entry: Entry, failed_covers: Vec<str>) -> html.Html {
+/// The browser runs the dialog: `Command.ShowModal` opens it, and closing it sends `data-event`. The
+/// article must cover all of it, because a press on the dialog itself is taken for a press outside.
+pub fn card(entry: Entry, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
     html"""
-        <dialog id="$CARD" aria-labelledby="$CARD_NAME">
+        <dialog id="$CARD" data-event="closeCard" aria-labelledby="$CARD_NAME">
             <article>
+                $warning
                 ${cover(entry.game, failed_covers)}
                 <h2 id="$CARD_NAME">${entry.game.name}</h2>
                 ${facts(entry.game)}
@@ -20,7 +22,7 @@ pub fn card(entry: Entry, failed_covers: Vec<str>) -> html.Html {
                 ${rating_form(entry)}
                 ${note_form(entry)}
                 ${remove_form(entry, html.Attrs.new())}
-                <form method="dialog"><button>$CLOSE</button></form>
+                <form method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>
             </article>
         </dialog>
         """
