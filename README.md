@@ -19,6 +19,21 @@ TWITCH_CLIENT_ID=...
 TWITCH_CLIENT_SECRET=...
 ```
 
+### Limits
+
+IGDB takes 4 requests a second and 8 at once from the whole site. The server starts one at most every 300 ms, keeps answers in memory for 12 hours (up to 2,000 of them or 16 MB), and lets a search wait up to 3 seconds for its turn. One visitor may start 40 searches in a row and then one a second, 4 at the same time; answers the server already has do not count. Past any of these limits the answer is 429 with `Retry-After`.
+
+By default all visitors count as one, because on the published port anyone can write any address into a header.
+
+### Behind a Cloudflare Tunnel
+
+`TUNNEL_PORT` opens a second port, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
+
+1. Set `TUNNEL_PORT: 8081` under `environment` of the `site` service.
+2. Run `cloudflared` as another service of the same compose project and point the tunnel at `http://site:8081`, not at 8080.
+3. Never add 8081 to `ports`, and let no other container join the project's network: whoever reaches this port can pretend to be any visitor.
+4. In Cloudflare, leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off.
+
 ## Test
 
 ```bash
@@ -43,7 +58,7 @@ An event goes into the client; the whole page as HTML and a list of commands com
 
 - `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `game.blood`, `status.blood`, `rating.blood`, `note.blood` and `library.blood` are the data, `card.blood` is the game opened over the page, `filter.blood` is which part of the library is shown, `order.blood` is the chosen sort and the manual order, `reorder.blood` is how a game is moved in it, `playlist.blood` is a playlist and how two copies of it are merged, `playlist_edit.blood` is what the visitor does with playlists, `replica.blood` merges two copies of the library, `document.blood` is how it is saved, `storage.blood` is what happens when saving fails, the saved data cannot be read or another tab saves, `search.blood` is finding games in the catalog, `manual.blood` is a game typed in by hand, `view.blood` is the page and `*_view.blood` its parts, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
 - `web/`: the page shell. `app.js` moves events and HTML, `commands.js` carries out commands, `storage.js` holds the saved document, `search.js` asks the server for games, `drag.js` drags tiles with [Sortable](https://github.com/SortableJS/Sortable), `client.js` calls the module. [Idiomorph](https://github.com/bigskysoftware/idiomorph) updates the page and keeps elements that have an `id`.
-- `server/`: serves `web/`, sets the security headers and answers `/api/search`. `catalog.blood` is the interface to a source of games and names no source; `igdb.blood` is the one in use, with its query in `igdb_query.blood`, the order of results in `ranking.blood` and the access token in `twitch.blood`.
+- `server/`: serves `web/`, sets the security headers and answers `/api/search`. `catalog.blood` is the interface to a source of games and names no source; `igdb.blood` is the one in use, with its query in `igdb_query.blood`, the order of results in `ranking.blood`, the access token in `twitch.blood` and the limits of IGDB in `pace.blood`. `catalog_cache.blood` keeps the answers, `visitors.blood` limits one visitor, `listener.blood` serves a port.
 - `e2e/`: the browser scenarios.
 
 A change to `App.library` is saved by itself. The document keeps the time of the last change to each game, removals included. A tab that sees another tab's document merges it game by game, the later change wins, and saves only if that document lacked something. Anything new in the document that is not part of an `Entry` needs its own rule in `merge`.
@@ -54,4 +69,4 @@ A `Playlist` has an `Order` of its own and knows its games only by id too. `App.
 
 To add a user action, add a variant to `Event`, handle it in `App.step`, and mark a form in the view with `data-event="variantName"`. The form's fields become the event's fields, and so does the button that sent it if it has a `name`. With `data-autosend` the form needs no button: it goes in a pause of typing, on leaving a field, before any other event and when the page is left. On a `<dialog>`, `data-event` names the event sent once it is closed; the `showModal` command opens it. A list with `data-drop="variantName"` can be reordered by dragging: the event gets the `data-id` of the game let go and of the one it was put before or after. While a game is held, `apply` keeps the page as it is and shows the latest state afterwards. The dragged copy has the class `sortable-drag`, and the gap it would fall into has `sortable-ghost`.
 
-A route that waits for another server must be added with `.Worker {}`: everything else runs on one thread, where a slow answer would hold up every visitor.
+A route that waits for another server must be added with `.Worker {}`: everything else runs on one thread, where a slow answer would hold up every visitor. If it asks the catalog, it must also call `Visitors.enter`, as `search` in `site.blood` does, so that some worker is always free.

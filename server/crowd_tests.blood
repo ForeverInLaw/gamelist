@@ -1,0 +1,188 @@
+/// Many visitors at once: the real server on a real port with its worker threads and a real clock. Only
+/// IGDB and Twitch are stubbed.
+namespace server
+
+struct Reply {
+    /// As it came over the wire, from the status line on.
+    text: str
+    took: u64
+}
+
+fn Reply.is(reply: Reply, status: u16) -> bool { reply.text.starts_with("HTTP/1.1 $status ") }
+
+/// One request by the visitor with this address, on a connection of its own.
+fn fetch(port: u16, path: str, address: str = "203.0.113.1") -> Reply needs { std.sys.Net, std.sys.Clock } {
+    let asked = std.sys.Clock.now()
+    let request = "GET $path HTTP/1.1\r\nHost: site\r\nCF-Connecting-IP: $address\r\nConnection: close\r\n\r\n"
+    let text = exchange(port, request) ?? "no answer"
+    Reply { text, took: std.sys.Clock.now() - asked }
+}
+
+fn exchange(port: u16, request: str) -> str needs { std.sys.Net } fails { std.sys.IoError } {
+    let socket = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+    defer std.sys.Net.close_quiet(move socket)
+    std.sys.Net.send(socket, std.bytes.of_str(request))?
+    let got = std.bytes.Bytes.new()
+    while std.sys.Net.recv(socket, mut got)? > 0 {}
+    (std.bytes.to_str(got.view_of()) ?? "").clone()
+}
+
+/// The same path for as many visitors as there are numbers, all at once. `N` in it stands for the number.
+fn crowd(port: u16, numbers: Vec<u64>, path: str) -> Vec<Reply> needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    scope {
+        let visits = Vec.new_linear<std.tasks.Task<Reply, std.tasks.NoError>>()
+        for n in numbers { visits.push_linear(fork { fetch(port, path.replace("N", "$n"), "2001:db8:0:$n::1") }) }
+        [visit.join_ok() for visit in move visits]
+    }
+}
+
+/// Runs the real server on a free port while `visit` makes requests to it.
+@inline
+fn with_site<T>(visit: u16 -> T) -> T
+    needs { Catalog, Answers, Visitors, std.tasks.Tasks, std.sys.Host }
+    fails { std.sys.IoError }
+{
+    let (server, handle) = bind(0)?
+    defer handle.release()
+    scope {
+        let told = fork {
+            defer handle.shutdown()
+            visit(handle.port())
+        }
+        let served: Option<()> = try listen(server, .Tunnel, "/web")
+        assert served is .Some(_)
+        told.join_ok()
+    }
+}
+
+struct Story {
+    /// While the crowd was waiting: something that is not a search, and a search made before.
+    page: Reply
+    known: Reply
+    crowd: Vec<Reply>
+}
+
+/// Two visitors come first, then 40 more at the same moment.
+fn crowd_story(port: u16) -> Story
+    needs { Catalog, std.sys.Net, std.sys.Clock, std.tasks.Tasks }
+{
+    scope {
+        let first = fork { fetch(port, "/api/search?q=hades") }
+        let by_id = fork { Catalog.games([1]) ?? [] }
+        let many = fork { crowd(port, [n for n in 0u64..40], "/api/search?q=game+N") }
+        std.sys.Clock.sleep(std.time.millis(1_500))
+        let page = fetch(port, "/nothing")
+        let _ = first.join_ok()
+        let known = fetch(port, "/api/search?q=hades")
+        let _ = by_id.join_ok()
+        Story { page, known, crowd: many.join_ok() }
+    }
+}
+
+const HALF_SECOND: u64 = SECOND / 2
+
+test "while a crowd waits for a slow IGDB, its limits hold and everything else stays quick" {
+    provide {
+        std.sys.Host, std.tasks.PoolTasks, http.Client.Stub(.empty()), Record.OfIgdb(std.time.millis(2_600)),
+        Twitch.App(move "id", move "secret"), Pace.OfIgdb, Catalog.Igdb, Catalog.Cached, Visitors.Counted,
+    } {
+        stub_igdb()
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$HADES]")
+        let story = with_site() { port => crowd_story(port) }?
+        assert story.page.is(404)
+        assert story.page.took < HALF_SECOND
+        assert story.known.is(200)
+        assert story.known.took < HALF_SECOND
+
+        assert most_in_a_second(Record.calls()) == 4
+        assert most_open(Record.calls()) == 8
+        assert [r.took for r in story.crowd if r.is(200)].len() >= 6
+        for reply in story.crowd {
+            assert reply.is(200) || reply.is(429)
+            if reply.is(429) {
+                assert reply.text.contains("Retry-After: ")
+                assert reply.took < LONGEST_WAIT + HALF_SECOND
+            }
+        }
+    }
+}
+
+test "those who ask the same at the same time share one request" {
+    provide {
+        std.sys.Host, std.tasks.PoolTasks, http.Client.Stub(.empty()), Record.OfIgdb(std.time.millis(500)),
+        Twitch.App(move "id", move "secret"), Pace.OfIgdb, Catalog.Igdb, Catalog.Cached, Visitors.Counted,
+    } {
+        stub_igdb()
+        let replies = with_site() { port => crowd(port, [n for n in 0u64..15], "/api/search?q=hades") }?
+        for reply in replies { assert reply.is(200) }
+        assert Record.calls().len() == 1
+    }
+}
+
+/// Asks for many different games on many connections at once, and lets someone else search meanwhile.
+fn greedy_story(port: u16) -> (Vec<Reply>, Vec<Reply>) needs { std.sys.Net, std.sys.Clock, std.tasks.Tasks } {
+    scope {
+        let visits = Vec.new_linear<std.tasks.Task<Reply, std.tasks.NoError>>()
+        for n in 0u64..30 { visits.push_linear(fork { fetch(port, "/api/search?q=greedy+$n") }) }
+        std.sys.Clock.sleep(std.time.millis(200))
+        let others = crowd(port, [n for n in 0u64..3], "/api/search?q=game+N")
+        ([visit.join_ok() for visit in move visits], others)
+    }
+}
+
+test "one visitor with many searches at once does not take the turns of the others" {
+    provide {
+        std.sys.Host, std.tasks.PoolTasks, http.Client.Stub(.empty()), Record.OfIgdb(std.time.millis(300)),
+        Twitch.App(move "id", move "secret"), Pace.OfIgdb, Catalog.Igdb, Catalog.Cached, Visitors.Counted,
+    } {
+        stub_igdb()
+        let (greedy, others) = with_site() { port => greedy_story(port) }?
+        assert [r.took for r in greedy if r.is(200)].len() == 4
+        assert [r.took for r in greedy if r.is(429)].len() == 26
+        for reply in others { assert reply.is(200) }
+    }
+}
+
+shareable service Later {
+    /// From now on it is this much later.
+    fn skip(time: std.time.Duration)
+}
+
+/// The real clock, set ahead.
+layer Later.OnClock: std.sys.Clock, Later needs { std.sys.Clock } {
+    let ahead: std.sync.Shared<std.sync.Atomic<u64>> = not_ahead()
+
+    fn now() -> u64 { std.sys.Clock.now() + ahead.with { a => a.load(.SeqCst) } }
+    fn wall() -> std.time.Timestamp { std.sys.Clock.wall() }
+    fn zone_offset(t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { std.sys.Clock.zone_offset(t)? }
+    fn sleep(d: std.time.Duration) { std.sys.Clock.sleep(d) }
+    fn skip(time: std.time.Duration) { let _ = ahead.with { a => a.fetch_add(time.ns.to_u64(), .SeqCst) } }
+}
+
+fn not_ahead() -> std.sync.Shared<std.sync.Atomic<u64>> { std.sync.Shared.new_atomic<u64>(0) }
+
+/// One search with the first token; an hour later IGDB takes only the second one.
+fn new_token_story(port: u16) -> Vec<Reply>
+    needs { Later, http.ClientStubCtrl, std.sys.Net, std.sys.Clock, std.tasks.Tasks }
+{
+    twitch_gives("t1", ["t1"])
+    let _ = fetch(port, "/api/search?q=hades")
+    twitch_gives("t2", ["t2"])
+    Later.skip(std.time.seconds(3_600))
+    crowd(port, [n for n in 0u64..5], "/api/search?q=game+N")
+}
+
+test "requests repeated with a new token keep to the limits too" {
+    provide {
+        std.sys.Host, std.tasks.PoolTasks, Later.OnClock, http.Client.Stub(.empty()),
+        Record.OfIgdb(std.time.millis(300)), ByToken,
+        Twitch.App(move "id", move "secret"), Pace.OfIgdb, Catalog.Igdb, Catalog.Cached, Visitors.Counted,
+    } {
+        let replies = with_site() { port => new_token_story(port) }?
+        for reply in replies { assert reply.is(200) }
+        // One search with the first token, five with the second, and at least one that was refused in between.
+        assert Record.calls().len() > 6
+        assert most_in_a_second(Record.calls()) <= 4
+        assert twitch_calls() == 2
+    }
+}

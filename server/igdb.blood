@@ -1,7 +1,7 @@
 /// The catalog on top of IGDB (https://api-docs.igdb.com).
 namespace server
 
-pub layer Catalog.Igdb: Catalog needs { http.Client, Twitch, std.sys.Stdio } {
+pub layer Catalog.Igdb: Catalog needs { http.Client, Twitch, Pace, std.sys.Stdio } {
     fn search(text: str) -> Vec<Game> fails { CatalogError } {
         let words = words_of(text)
         if words.is_empty() { return [] }
@@ -123,15 +123,19 @@ priv fn cover_url(image_id: str) -> Option<str> {
     .Some("https://images.igdb.com/igdb/image/upload/t_cover_big/$image_id.jpg")
 }
 
-/// Asks IGDB, with a new token if it refuses the one in use. A limit shared by all visitors belongs in `send`.
+/// Asks IGDB, with a new token if it refuses the one in use.
 priv fn ask<T: std.Json>(endpoint: str, query: str) -> T
-    needs { http.Client, Twitch, std.sys.Stdio }
+    needs { http.Client, Twitch, Pace, std.sys.Stdio }
     fails { CatalogError }
 {
     let access = Twitch.access(.None)?
     let reply = send(endpoint, query, access)?
     if reply.status == 401 { reply = send(endpoint, query, Twitch.access(.Some(access.token))?)? }
-    if reply.status == 429 { fail .Busy }
+    if reply.status == 429 {
+        std.sys.Stdio.eprintln("igdb: status 429, although the site keeps to the limit")
+        Pace.pause()
+        fail .Busy
+    }
     if reply.status != 200 {
         std.sys.Stdio.eprintln("igdb: status ${reply.status}")
         fail .Unavailable
@@ -144,11 +148,13 @@ priv fn ask<T: std.Json>(endpoint: str, query: str) -> T
     }
 }
 
-/// Every request to IGDB goes through here.
+/// Every request to IGDB goes through here, and so keeps to the limits shared by all visitors.
 priv fn send(endpoint: str, query: str, access: Access) -> http.ClientResponse
-    needs { http.Client, std.sys.Stdio }
+    needs { http.Client, Pace, std.sys.Stdio }
     fails { CatalogError }
 {
+    Pace.begin()?
+    defer Pace.finish()
     try {
         let request = http.ClientRequest.post("https://api.igdb.com/v4/$endpoint")
             .with_text_body(query)

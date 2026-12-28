@@ -37,10 +37,13 @@ fn twitch_calls() -> u64 needs { http.ClientStubCtrl } {
     calls
 }
 
-fn status() -> u16 needs { http.Exchange } fails { http.RouteConflict } { look_for("hades")?.status }
+/// Searches for something new, so that no kept answer is used.
+fn status() -> u16 needs { http.Exchange, http.ClientStubCtrl } fails { http.RouteConflict } {
+    look_for("hades ${http.ClientStubCtrl.request_count()}")?.status
+}
 
 test "one token serves many searches; Twitch and IGDB get what they ask for" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", ["t1"])
         for _ in 0..3 { assert status()? == 200 }
         assert twitch_calls() == 1
@@ -54,7 +57,7 @@ test "one token serves many searches; Twitch and IGDB get what they ask for" {
 }
 
 test "a token is renewed before it runs out" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", ["t1"], 100_000)
         assert status()? == 200
         std.sys.Clock.Test.advance(std.time.seconds(80_000))
@@ -69,7 +72,7 @@ test "a token is renewed before it runs out" {
 }
 
 test "a token due for renewal goes on working while Twitch is down" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", ["t1"], 100_000)
         assert status()? == 200
         std.sys.Clock.Test.advance(std.time.seconds(99_000))
@@ -81,7 +84,7 @@ test "a token due for renewal goes on working while Twitch is down" {
 }
 
 test "a refused token is replaced and the same search still succeeds" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", ["t1"])
         assert status()? == 200
         std.sys.Clock.Test.advance(std.time.seconds(3_600))
@@ -92,7 +95,7 @@ test "a refused token is replaced and the same search still succeeds" {
 }
 
 test "tokens refused again and again do not make the server ask for more of them" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", [])
         for _ in 0..5 { assert status()? == 503 }
         assert twitch_calls() == 1
@@ -103,7 +106,7 @@ test "tokens refused again and again do not make the server ask for more of them
 }
 
 test "when Twitch gives no token the search is unavailable, and Twitch gets a pause" {
-    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 403, r#"{"status":403,"message":"invalid client secret"}"#)
         for _ in 0..5 { assert status()? == 503 }
         assert http.ClientStubCtrl.request_count() == 1
@@ -114,7 +117,7 @@ test "when Twitch gives no token the search is unavailable, and Twitch gets a pa
 }
 
 test "searches waiting for a slow Twitch do not each start over when it fails" {
-    provide { Offline, http.Client.Stub(.empty()), Slow, Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Slow, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 500, "")
         for _ in 0..3 { assert status()? == 503 }
         assert http.ClientStubCtrl.request_count() == 1
@@ -122,7 +125,7 @@ test "searches waiting for a slow Twitch do not each start over when it fails" {
 }
 
 test "without keys the search is unavailable and nobody is asked" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "", move ""), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "", move ""), Site(move "/web", .Direct) } {
         assert status()? == 503
         assert http.ClientStubCtrl.request_count() == 0
     }

@@ -1,0 +1,80 @@
+/// The limits of IGDB, which count for the whole site: 4 requests a second and 8 open at once.
+namespace server
+
+pub shareable service Pace {
+    /// Returns when the caller may send one request; `Busy` when that would take too long. After it the
+    /// caller owes one `finish`.
+    fn begin() fails { CatalogError }
+    /// The answer has arrived, or will not.
+    fn finish()
+    /// IGDB said there were too many requests: nobody sends one for a moment.
+    fn pause()
+}
+
+const MOST_OPEN: u64 = 8
+/// Turns come a little slower than allowed, so that a late start does not delay those behind it.
+const BETWEEN_TURNS: u64 = 300 * MILLISECOND
+/// No two requests start closer than this, however late their threads wake up.
+const CLOSEST: u64 = 250 * MILLISECOND
+/// The browser gives up after 10 seconds, and the request itself may take 4.
+const LONGEST_WAIT: u64 = 3 * SECOND
+/// IGDB names no time. In records of others it answered again after 0.6 seconds.
+const AFTER_REFUSAL: u64 = SECOND
+
+const MILLISECOND: u64 = 1_000_000
+
+@derive(Copy)
+priv struct Turns {
+    /// The next one to give out.
+    next: u64 = 0
+    /// No request starts before this.
+    open_at: u64 = 0
+}
+
+pub layer Pace.OfIgdb: Pace needs { std.sys.Clock } {
+    let turns: std.sync.Shared<std.sync.Mutex<Turns>> = no_turns()
+    let open: std.sync.Shared<std.sync.Semaphore> = all_free()
+
+    fn begin() fails { CatalogError } {
+        let now = std.sys.Clock.now()
+        let deadline = now + LONGEST_WAIT
+        // Whoever would wait too long hears it at once, so the queue is never longer than the wait.
+        let given = turns.with_mutex { mut t =>
+            let turn = std.num.max(now, std.num.max(t.next, t.open_at))
+            if turn <= deadline { t.next = turn + BETWEEN_TURNS }
+            turn
+        }
+        if given > deadline { fail .Busy }
+        pause_until(given)
+        let left = std.time.nanos(deadline.saturating_sub(std.sys.Clock.now()))
+        if !(open.with { o => o.acquire_timeout(1, left) }) { fail .Busy }
+        errdefer open.with { o => o.release(1) }
+        while true {
+            let ready = std.sys.Clock.now()
+            let start = turns.with_mutex { mut t =>
+                let start = std.num.max(ready, t.open_at)
+                if start == ready { t.open_at = ready + CLOSEST }
+                start
+            }
+            if start == ready { return }
+            if start > deadline { fail .Busy }
+            pause_until(start)
+        }
+    }
+
+    fn finish() { open.with { o => o.release(1) } }
+
+    fn pause() {
+        let until = std.sys.Clock.now() + AFTER_REFUSAL
+        turns.with_mutex { mut t => t.open_at = std.num.max(t.open_at, until) }
+    }
+}
+
+priv fn no_turns() -> std.sync.Shared<std.sync.Mutex<Turns>> { std.sync.Shared.new_mutex(Turns {}) }
+
+priv fn all_free() -> std.sync.Shared<std.sync.Semaphore> { std.sync.Shared.new(std.sync.Semaphore.new(MOST_OPEN)) }
+
+priv fn pause_until(time: u64) needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    if time > now { std.sys.Clock.sleep(std.time.nanos((time - now))) }
+}

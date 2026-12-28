@@ -14,7 +14,8 @@ services:
     ports: ["127.0.0.1:${GAMELIST_PORT:-8791}:8080"]
     cpus: 1
     mem_limit: 256m
-    pids_limit: 64
+    # Blood uses at most a quarter of this for threads, and each port of the site needs 26.
+    pids_limit: 512
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

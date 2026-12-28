@@ -1,0 +1,83 @@
+/// What IGDB is not asked twice, seen from the search.
+namespace server
+
+/// How often IGDB was asked.
+fn igdb_calls() -> u64 needs { http.ClientStubCtrl } {
+    let calls: u64 = 0
+    for request in http.ClientStubCtrl.requests() { if request.url.contains(IGDB) { calls += 1 } }
+    calls
+}
+
+test "the same search again is answered without asking IGDB" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+        let first = look_for("Hades")?
+        for typed in ["Hades", "hades", "  HADES: "] {
+            let again = look_for(typed)?
+            assert again.status == 200
+            assert again.body_text()? == first.body_text()?
+        }
+        assert igdb_calls() == 1
+    }
+}
+
+test "a kept answer is asked for again on the next day at the latest" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+        let _ = look_for("hades")?
+        std.sys.Clock.Test.advance(std.time.seconds(11 * 3_600))
+        let _ = look_for("hades")?
+        assert igdb_calls() == 1
+        std.sys.Clock.Test.advance(std.time.seconds(13 * 3_600))
+        let _ = look_for("hades")?
+        assert igdb_calls() == 2
+    }
+}
+
+test "finding nothing is an answer to keep, a failure is not" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 500, "")
+        assert look_for("hades")?.status == 503
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_post(IGDB, 429, "")
+        assert look_for("hades")?.status == 429
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb())
+        for _ in 0..3 { assert look_for("hades")?.body_text()? == "[]" }
+        assert igdb_calls() == 3
+    }
+}
+
+test "the oldest answers make room for new ones" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+        for i in 0..2_001 {
+            assert look_for("game $i")?.status == 200
+            // Slowly enough for the limit of one visitor.
+            std.sys.Clock.Test.advance(std.time.seconds(1))
+        }
+        assert igdb_calls() == 2_001
+        let _ = look_for("game 2000")?
+        assert igdb_calls() == 2_001
+        let _ = look_for("game 0")?
+        assert igdb_calls() == 2_002
+    }
+}
+
+test "long answers make room sooner" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let long = "Doom ${"and Doom ".repeat(100)}"
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(std.text.join([row(i, "$long$i", i) for i in 1u64..21], ",")))
+        for i in 0..800 {
+            assert look_for("game $i")?.status == 200
+            std.sys.Clock.Test.advance(std.time.seconds(1))
+        }
+        let _ = look_for("game 0")?
+        assert igdb_calls() == 801
+    }
+}
