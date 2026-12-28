@@ -1,0 +1,9 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Blood build output
+.blood/
+*.wasm
+*.profraw
