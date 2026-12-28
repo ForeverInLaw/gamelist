@@ -13,7 +13,17 @@ test "a document that cannot be read is reported and never overwritten" {
 }
 
 test "a document from a newer version is reported and never overwritten" {
-    let newer = open_and_add("{\"schema\":2,\"entries\":[]}")
+    let newer = open_and_add("{\"schema\":99,\"entries\":[]}")
     assert newer.html.contains("role=\"alert\"")
     assert newer.commands.is_empty()
+}
+
+test "a list saved by the prototype still opens and can grow" {
+    let app = opened(.Some("{\"schema\":1,\"entries\":[{\"id\":\"a1\",\"name\":\"Hades\"}]}"))
+    let reply = add(mut app, "a2", "Celeste")
+    assert tile_of(reply, "a1")?.contains("Hades")
+    let next_visit = App.new()
+    let again = send(mut next_visit, .Opened { stored: .Some(saved_document(reply)?) })
+    assert tile_of(again, "a1")?.contains("Hades")
+    assert tile_of(again, "a2")?.contains("Celeste")
 }

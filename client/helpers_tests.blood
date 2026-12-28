@@ -1,0 +1,34 @@
+/// What the tests share: they speak to the client the way the browser does.
+namespace client
+
+fn send(mut app: App, move event: Event, id: str = "unused") -> Reply {
+    app.step(event, Context { new_id: id.clone(), now: 1_700_000_000_000 })
+}
+
+/// A visit that starts from what the browser has saved.
+fn opened(move stored: Option<str>) -> App {
+    let app = App.new()
+    let _ = send(mut app, .Opened { stored })
+    app
+}
+
+fn add(mut app: App, id: str, name: str, year: str = "", platform: str = "", cover: str = "") -> Reply {
+    let event = Event.AddManualGame {
+        name: name.clone(), year: year.clone(), platform: platform.clone(), cover: cover.clone(),
+    }
+    send(mut app, event, id)
+}
+
+fn saved_document(reply: Reply) -> str fails { std.NotFound } {
+    for command in reply.commands {
+        if command is .Save { document } { return document.clone() }
+    }
+    fail std.NotFound {}
+}
+
+/// The part of the page that shows one game.
+fn tile_of(reply: Reply, id: str) -> str fails { std.NotFound } {
+    let from = reply.html.find("<li id=\"entry-$id\"")?
+    let to = reply.html.find_from("</li>", from)?
+    reply.html[from..to].clone()
+}

@@ -1,10 +1,27 @@
 /// Every text the visitor reads, except what web/index.html must show when this module cannot run.
-/// Other files name these constants and never spell text out.
+/// Other files name these and never spell text out.
 namespace client
 
 const TITLE: str = "gamelist"
-const GAME_NAME: str = "Game name"
-const ADD_GAME: str = "Add game"
-const LIBRARY: str = "Library"
 const RECOVERED: str = "Something went wrong and the last change was lost. Your list is back as it was last saved."
 const UNREADABLE: str = "Your saved list could not be read. It has been left untouched in this browser."
+
+// The manual form
+const GAME_NAME: str = "Game name"
+const YEAR: str = "Year (optional)"
+const PLATFORM: str = "Platform (optional)"
+const COVER: str = "Cover link (optional)"
+const ADD_GAME: str = "Add game"
+const NAME_ERROR: str = "Enter a name."
+const YEAR_ERROR: str = "Enter a year as four digits."
+const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
+
+// The library
+const LIBRARY: str = "Library"
+const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want to play, and it will be kept only in this browser."
+const REMOVE: str = "Remove"
+const UNDO: str = "Undo"
+
+fn remove_label(name: str) -> str { "Remove $name" }
+fn added_notice(name: str) -> str { "Added $name" }
+fn removed_notice(name: str) -> str { "Removed $name" }

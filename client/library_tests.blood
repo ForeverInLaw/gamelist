@@ -1,26 +1,9 @@
 namespace client
 
-fn opened(move stored: Option<str>) -> App {
-    let app = App.new()
-    let _ = app.step(.Opened { stored }, Context { new_id: "unused" })
-    app
-}
-
-fn add(mut app: App, id: str, name: str) -> Reply {
-    app.step(.AddGame { name: name.clone() }, Context { new_id: id.clone() })
-}
-
-fn saved_document(reply: Reply) -> str fails { std.NotFound } {
-    for command in reply.commands {
-        if command is .Save { document } { return document.clone() }
-    }
-    fail std.NotFound {}
-}
-
 test "an added game appears as a tile, is saved, and the form is emptied" {
     let app = opened(.None)
     let reply = add(mut app, "a1", "Hades")
-    assert reply.html.contains("<li id=\"entry-a1\">Hades</li>")
+    assert tile_of(reply, "a1")?.contains("Hades")
     assert reply.commands.contains(.ResetForm { id: "add-game" })
     assert saved_document(reply)?.contains("Hades")
 }
@@ -30,8 +13,9 @@ test "a saved library opens again as it was" {
     let _ = add(mut app, "a1", "Hades")
     let last = add(mut app, "a2", "Celeste")
     let next_visit = App.new()
-    let reply = next_visit.step(.Opened { stored: .Some(saved_document(last)?) }, Context { new_id: "unused" })
-    assert reply.html == last.html
+    let reply = send(mut next_visit, .Opened { stored: .Some(saved_document(last)?) })
+    for id in ["a1", "a2"] { assert tile_of(reply, id)? == tile_of(last, id)? }
+    assert reply.html.find("Celeste")? < reply.html.find("Hades")?
     assert reply.commands.is_empty()
 }
 
@@ -49,9 +33,17 @@ test "a name with markup is shown as text" {
     assert html.contains("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Q&quot;")
 }
 
-test "a blank name adds nothing" {
+test "an empty library invites to add a game and says where the list is kept" {
+    let app = App.new()
+    let empty = send(mut app, .Opened { stored: .None })
+    assert empty.html.contains("Your library is empty")
+    assert empty.html.contains("only in this browser")
+    assert !add(mut app, "a1", "Hades").html.contains("Your library is empty")
+    assert send(mut app, .RemoveGame { id: "a1" }).html.contains("Your library is empty")
+}
+
+test "a game can be told apart by the name of its remove button" {
     let app = opened(.None)
-    let reply = add(mut app, "a1", "  ")
-    assert !reply.html.contains("entry-")
-    assert reply.commands.is_empty()
+    let tile = tile_of(add(mut app, "a1", "Hades"), "a1")?
+    assert tile.contains("aria-label=\"Remove Hades\"")
 }

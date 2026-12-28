@@ -1,12 +1,33 @@
 /// The one document kept in the browser.
 namespace client
 
-const SCHEMA: u32 = 1
+/// Raise it with every change to what is saved: a page from before the change then refuses the
+/// document instead of dropping what it does not know. A field added with a default needs no
+/// upgrade step, because older documents read as that default.
+const SCHEMA: u32 = 2
 
 @derive(std.Json, Eq, Show)
 priv struct Document {
     schema: u32
     entries: Vec<Entry>
+}
+
+/// Read first, to learn how to read the rest.
+@derive(Copy, std.Json, Eq, Show)
+priv struct Header {
+    schema: u32
+}
+
+/// Schema 1 knew only the names.
+@derive(std.Json, Eq, Show)
+priv struct EntryV1 {
+    id: str
+    name: str
+}
+
+@derive(std.Json, Eq, Show)
+priv struct DocumentV1 {
+    entries: Vec<EntryV1>
 }
 
 /// The text is damaged, or a newer version of the site wrote it.
@@ -18,7 +39,19 @@ pub fn write_document(library: Library) -> str {
 }
 
 pub fn read_document(text: str) -> Library fails { Unreadable } {
-    let document = std.json.decode<Document>(text) catch { std.json.Bad { .. } => fail Unreadable {} }
-    if document.schema != SCHEMA { fail Unreadable {} }
-    Library { entries: document.entries }
+    let entries = read_entries(text) catch {
+        std.json.Bad { .. } => fail Unreadable {}
+        Unreadable {} => fail Unreadable {}
+    }
+    Library { entries }
+}
+
+priv fn read_entries(text: str) -> Vec<Entry> fails { std.json.Bad, Unreadable } {
+    let schema = std.json.decode<Header>(text)?.schema
+    if schema == 1 {
+        let old = std.json.decode<DocumentV1>(text)?
+        return [Entry { id: e.id.clone(), game: Game { name: e.name.clone() }, added_at: 0 } for e in old.entries]
+    }
+    if schema < 1 || schema > SCHEMA { fail Unreadable {} }
+    std.json.decode<Document>(text)?.entries
 }

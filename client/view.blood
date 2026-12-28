@@ -1,14 +1,14 @@
 /// The page. Elements that must survive an update carry a stable `id`.
 namespace client
 
-const ADD_GAME_FORM: str = "add-game"
+const UNDO_BUTTON: str = "undo-remove"
 
-pub fn page(library: Library, locked: bool, notice: Option<str>) -> html.Html {
-    let body = if locked { alert(UNREADABLE) } else { editor(library) }
-    let banner = if notice is .Some(text) { alert(text) } else { html.Html.empty() }
+pub fn page(app: App) -> html.Html {
+    let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
+    let body = if app.locked { alert(UNREADABLE) } else { editor(app) }
     html"""
         <h1>$TITLE</h1>
-        $banner
+        $recovered
         $body
         """
 }
@@ -19,21 +19,30 @@ priv fn alert(text: str) -> html.Html {
         """
 }
 
-priv fn editor(library: Library) -> html.Html {
-    let tiles = [tile(entry) for entry in library.entries]
-    tiles.reverse()
+priv fn editor(app: App) -> html.Html {
     html"""
-        <form id="$ADD_GAME_FORM" data-event="addGame">
-            <label for="game-name">$GAME_NAME</label>
-            <input id="game-name" name="name" maxlength="200" autocomplete="off" required>
-            <button>$ADD_GAME</button>
-        </form>
-        <ul id="library" aria-label="$LIBRARY">$tiles</ul>
+        ${manual_form(app.manual_errors)}
+        ${library_section(app.library, app.failed_covers)}
+        ${toast(app.notice)}
         """
 }
 
-priv fn tile(entry: Entry) -> html.Html {
+/// The status element is always there, because screen readers announce only changes inside it.
+priv fn toast(notice: Option<Notice>) -> html.Html {
+    let (text, undo) = match notice {
+        .Some(.Added { name }) => (added_notice(name), html.Html.empty())
+        .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
+        _ => ("", html.Html.empty())
+    }
     html"""
-        <li id="entry-${entry.id}">${entry.name}</li>
+        <div id="toast"><p id="status" role="status">$text</p>$undo</div>
+        """
+}
+
+priv fn undo_form() -> html.Html {
+    html"""
+        <form id="undo" data-event="undoRemove">
+            <button id="$UNDO_BUTTON" aria-describedby="status">$UNDO</button>
+        </form>
         """
 }

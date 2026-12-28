@@ -1,0 +1,33 @@
+namespace client
+
+const PLACEHOLDER: str = "<div class=\"cover\" aria-hidden=\"true\">Hades</div>"
+
+test "a game without a cover shows its name in the place of one" {
+    let app = opened(.None)
+    let tile = tile_of(add(mut app, "a1", "Hades"), "a1")?
+    assert tile.contains(PLACEHOLDER)
+    assert !tile.contains("<img")
+}
+
+test "a cover that did not load gives way to the name until the next visit" {
+    let app = opened(.None)
+    let added = add(mut app, "a1", "Hades", "", "", "https://img.example/a.jpg?w=1&h=2")
+    let failed = send(mut app, .CoverFailed { url: "https://img.example/a.jpg?w=1&h=2" })
+    assert tile_of(failed, "a1")?.contains(PLACEHOLDER)
+    assert !failed.html.contains("<img")
+    assert failed.commands.is_empty()
+
+    let next_visit = App.new()
+    let again = send(mut next_visit, .Opened { stored: .Some(saved_document(added)?) })
+    assert tile_of(again, "a1")?.contains("<img")
+}
+
+test "a saved cover with another scheme is never asked for" {
+    for link in ["javascript:alert(1)", "//img.example/a.jpg", "mailto:a@b.example"] {
+        let app = App.new()
+        let stored = "{\"schema\":2,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\",\"cover\":\"$link\"},\"added_at\":0}]}"
+        let reply = send(mut app, .Opened { stored: .Some(stored) })
+        assert tile_of(reply, "a1")?.contains(PLACEHOLDER)
+        assert !reply.html.contains("<img")
+    }
+}

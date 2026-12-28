@@ -1,7 +1,7 @@
 /// What the browser reports to the client.
 namespace client
 
-/// In JSON the variant is the `type` key, so a form marked `data-event="addGame"` sends `AddGame`
+/// In JSON the variant is the `type` key, so a form marked `data-event="addManualGame"` sends `AddManualGame`
 /// with its fields by name.
 @derive(std.Json, Eq, Show)
 @std.Json(tag: "type", rename_all: "camelCase")
@@ -9,7 +9,13 @@ pub enum Event {
     /// The page has loaded; `stored` is the saved document, if there is one. `after_crash` means the
     /// module stopped mid-event and the browser started it again.
     Opened { stored: Option<str>, after_crash: bool = false }
-    AddGame { name: str }
+    /// The fields as they were typed.
+    AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
+    RemoveGame { id: str }
+    /// Take back the last removal.
+    UndoRemove
+    /// An image could not be loaded; `url` is its `src` as the page has it.
+    CoverFailed { url: str }
 }
 
 /// What the client cannot work out for itself. The browser sends it with every event.
@@ -18,6 +24,8 @@ pub enum Event {
 pub struct Context {
     /// A fresh unique id, for whatever the event may create.
     pub new_id: str
+    /// Milliseconds since 1970.
+    pub now: u64
 }
 
 @derive(std.Json, Eq, Show)

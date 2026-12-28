@@ -6,6 +6,7 @@ export const readDocument = () => localStorage.getItem(DOCUMENT_KEY);
 const commands = {
   save: ({ document }) => localStorage.setItem(DOCUMENT_KEY, document),
   resetForm: ({ id }) => document.getElementById(id).reset(),
+  focus: ({ id }) => document.getElementById(id)?.focus(),
 };
 
 export const runCommand = (command) => commands[command.type](command);

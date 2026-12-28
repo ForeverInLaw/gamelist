@@ -10,7 +10,9 @@ test("a visitor adds games, reloads, and survives a crash of the client", async 
   await page.addInitScript(makeCrashable);
 
   const field = page.getByLabel("Game name");
-  const tiles = page.getByRole("list", { name: "Library" }).getByRole("listitem");
+  const library = page.getByRole("list", { name: "Library" });
+  const tiles = library.getByRole("listitem");
+  const names = library.getByRole("heading");
   const add = async (name) => {
     await field.pressSequentially(name);
     await field.press("Enter");
@@ -20,12 +22,12 @@ test("a visitor adds games, reloads, and survives a crash of the client", async 
 
   await test.step("a new tile leaves the other elements and the focus alone", async () => {
     await add("Hades");
-    await expect(tiles).toHaveText(["Hades"]);
+    await expect(names).toHaveText(["Hades"]);
     const input = await field.elementHandle();
     const first = await tiles.first().elementHandle();
 
     await add("Celeste");
-    await expect(tiles).toHaveText(["Celeste", "Hades"]);
+    await expect(names).toHaveText(["Celeste", "Hades"]);
     await expect(field).toHaveValue("");
     expect(await input.evaluate((node) => node.isConnected && node === document.activeElement)).toBe(true);
     expect(await first.evaluate((node) => node === document.querySelector("#library").lastElementChild)).toBe(true);
@@ -33,13 +35,24 @@ test("a visitor adds games, reloads, and survives a crash of the client", async 
 
   await test.step("a name with markup is text", async () => {
     await add(MARKUP);
-    await expect(tiles.first()).toHaveText(MARKUP);
+    await expect(names.first()).toHaveText(MARKUP);
     await expect(page.locator("#library img")).toHaveCount(0);
   });
 
   await test.step("the games are there after a reload", async () => {
     await page.reload();
-    await expect(tiles).toHaveText([MARKUP, "Celeste", "Hades"]);
+    await expect(names).toHaveText([MARKUP, "Celeste", "Hades"]);
+  });
+
+  await test.step("a removed game comes back to its place, all from the keyboard", async () => {
+    await page.getByRole("button", { name: "Remove Celeste" }).press("Enter");
+    await expect(names).toHaveText([MARKUP, "Hades"]);
+    await expect(page.getByRole("status")).toHaveText("Removed Celeste");
+    await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await expect(names).toHaveText([MARKUP, "Celeste", "Hades"]);
+    await expect(page.getByRole("button", { name: "Remove Celeste" })).toBeFocused();
   });
 
   expect(problems).toEqual([]);
@@ -57,13 +70,37 @@ test("a visitor adds games, reloads, and survives a crash of the client", async 
     await page.evaluate(() => { window.crashNext = true; });
     await add("Lost");
     await expect(page.getByRole("alert")).toContainText("the last change was lost");
-    await expect(tiles).toHaveText([MARKUP, "Celeste", "Hades"]);
+    await expect(names).toHaveText([MARKUP, "Celeste", "Hades"]);
 
     await field.fill("");
     await add("Portal 2");
-    await expect(tiles).toHaveText(["Portal 2", MARKUP, "Celeste", "Hades"]);
+    await expect(names).toHaveText(["Portal 2", MARKUP, "Celeste", "Hades"]);
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
+});
+
+test("a cover from another site is shown, and one that fails gives way to the name", async ({ page }) => {
+  const image = `<svg xmlns="http://www.w3.org/2000/svg" width="3" height="4"/>`;
+  await page.route("https://covers.example/**", (route) =>
+    route.request().url().includes("missing") ? route.abort() : route.fulfill({ contentType: "image/svg+xml", body: image }));
+  const add = async (name, cover) => {
+    await page.getByLabel("Game name").fill(name);
+    await page.getByLabel("Cover link").fill(cover);
+    await page.getByRole("button", { name: "Add game" }).click();
+  };
+  const tile = (name) => page.getByRole("listitem").filter({ has: page.getByRole("heading", { name }) });
+
+  await page.goto("/");
+  await add("Hades", "https://covers.example/hades.svg");
+  await add("Celeste", "https://covers.example/missing cover.jpg?a=1&b='2'");
+
+  const box = (name) => tile(name).locator(".cover").boundingBox();
+  await expect(tile("Celeste").locator("img")).toHaveCount(0);
+  await expect(tile("Celeste").locator(".cover")).toHaveText("Celeste");
+  await expect.poll(() => tile("Hades").locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  const [shown, replaced] = [await box("Hades"), await box("Celeste")];
+  expect(replaced.width).toBeCloseTo(shown.width, 0);
+  expect(replaced.height).toBeCloseTo(shown.height, 0);
 });
 
 /** Lets the test set `crashNext`: from the next event on, this client traps on every call, as it does after a real trap. */

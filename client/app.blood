@@ -2,27 +2,49 @@
 namespace client
 
 pub struct App {
-    priv library: Library
+    priv library: Library = Library {}
     /// The saved document could not be read. Nothing may be saved over it.
-    priv locked: bool
-    /// Shown until the next event.
-    priv notice: Option<str>
+    priv locked: bool = false
+    priv notice: Option<Notice> = .None
+    /// What was wrong with the manual form when it was last sent.
+    priv manual_errors: ManualErrors = ManualErrors {}
+    /// Covers that did not load on this visit.
+    priv failed_covers: Vec<str> = []
 }
 
-pub fn App.new() -> App { App { library: Library { entries: [] }, locked: false, notice: .None } }
+/// What the page says about the last change. It stays until another change replaces it, and an
+/// undo is possible exactly as long as it is offered.
+@derive(Eq, Show)
+pub enum Notice {
+    Recovered
+    Added { name: str }
+    Removed { removed: Removed }
+}
+
+pub fn App.new() -> App { App {} }
 
 /// Applies one event. The reply always holds the whole page.
 pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply {
-    app.notice = .None
-    let commands = match move event {
+    let commands = if app.locked { [] } else { app.handle(event, context) }
+    Reply { html: page(app).into_str(), commands }
+}
+
+priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Command> {
+    match move event {
         .Opened { stored, after_crash } => app.open(stored, after_crash)
-        .AddGame { name } => app.add_game(name, context.new_id)
+        .AddManualGame { name, year, platform, cover } =>
+            app.add_manual(ManualForm { name, year, platform, cover }, context)
+        .RemoveGame { id } => app.remove_game(id)
+        .UndoRemove => app.undo_remove()
+        .CoverFailed { url } => {
+            if !app.failed_covers.contains(url) { app.failed_covers.push(url) }
+            []
+        }
     }
-    Reply { html: page(app.library, app.locked, app.notice).into_str(), commands }
 }
 
 priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Command> {
-    if after_crash { app.notice = .Some(RECOVERED) }
+    if after_crash { app.notice = .Some(.Recovered) }
     if stored is .Some(text) {
         app.library = read_document(text) catch {
             Unreadable {} => {
@@ -34,9 +56,43 @@ priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Co
     []
 }
 
-priv fn App.add_game(mut app: App, name: str, id: str) -> Vec<Command> {
-    let title = name.trim()
-    if app.locked || title.is_empty() { return [] }
-    app.library.add(Entry { id: id.clone(), name: title.clone() })
-    [.Save { document: write_document(app.library) }, .ResetForm { id: ADD_GAME_FORM }]
+priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<Command> {
+    app.manual_errors = ManualErrors {}
+    match form.read() {
+        .Ok(game) => {
+            let commands = app.add_game(game, context)
+            commands.push(.ResetForm { id: MANUAL_FORM })
+            commands.push(.Focus { id: NAME_FIELD })
+            commands
+        }
+        .Err(errors) => {
+            let field = errors.first_field()
+            app.manual_errors = errors
+            [.Focus { id: field }]
+        }
+    }
 }
+
+/// Every way to add a game ends here.
+priv fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command> {
+    app.notice = .Some(.Added { name: game.name.clone() })
+    app.library.add(Entry { id: context.new_id.clone(), game, added_at: context.now })
+    [app.save()]
+}
+
+priv fn App.remove_game(mut app: App, id: str) -> Vec<Command> {
+    let .Some(removed) = app.library.remove(id) else { return [] }
+    app.notice = .Some(.Removed { removed })
+    // The button that had the focus went away with the game.
+    [app.save(), .Focus { id: UNDO_BUTTON }]
+}
+
+priv fn App.undo_remove(mut app: App) -> Vec<Command> {
+    let .Some(.Removed { removed }) = app.notice.clone() else { return [] }
+    let id = removed.entry.id.clone()
+    app.notice = .None
+    app.library.restore(removed)
+    [app.save(), .Focus { id: remove_button(id) }]
+}
+
+priv fn App.save(app: App) -> Command { .Save { document: write_document(app.library) } }

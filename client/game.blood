@@ -1,0 +1,24 @@
+/// What is known about a game, wherever it came from.
+namespace client
+
+/// A snapshot: the library shows it without asking anyone again.
+@derive(std.Json, Eq, Show)
+pub struct Game {
+    pub name: str
+    pub year: Option<u32> = .None
+    pub platforms: Vec<str> = []
+    /// Untrusted: show it only through `web_url`.
+    pub cover: Option<str> = .None
+}
+
+/// The address without the spaces around it, if it is an absolute http or https one. `html` alone
+/// would let `mailto:` and `//host` through. `std.url.parse` would do, but its tables for
+/// international names double the size of the module.
+pub fn web_url(text: str) -> Option<str> {
+    let url = text.trim()
+    let folded = std.text.ascii_lower_str(url)
+    for scheme in ["https://", "http://"] {
+        if folded.starts_with(scheme) && url.len() > scheme.len() { return .Some(url) }
+    }
+    .None
+}

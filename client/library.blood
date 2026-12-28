@@ -4,15 +4,36 @@ namespace client
 @derive(std.Json, Eq, Show)
 pub struct Entry {
     pub id: str
-    pub name: str
+    pub game: Game
+    /// Milliseconds since 1970; 0 when the game was saved before dates were kept.
+    pub added_at: u64
 }
 
 @derive(Eq, Show)
 pub struct Library {
     /// In the order they were added.
-    pub entries: Vec<Entry>
+    pub entries: Vec<Entry> = []
+}
+
+/// All it takes to bring a game back.
+@derive(Eq, Show)
+pub struct Removed {
+    pub entry: Entry
+    /// Where it was in `Library.entries`.
+    pub at: u64
 }
 
 pub fn Library.add(mut library: Library, move entry: Entry) {
     library.entries.push(entry)
+}
+
+pub fn Library.remove(mut library: Library, id: str) -> Option<Removed> {
+    let .Some(at) = library.entries.find_index { e => e.id == id } else { return .None }
+    let .Some(entry) = library.entries.try_remove(at) else { return .None }
+    .Some(Removed { entry, at })
+}
+
+pub fn Library.restore(mut library: Library, move removed: Removed) {
+    let at = std.num.min(removed.at, library.entries.len())
+    library.entries.insert(at, removed.entry) ?? ()
 }

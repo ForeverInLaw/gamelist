@@ -8,7 +8,7 @@ const root = document.getElementById("app");
 let module;
 let send;
 
-const message = (event) => ({ event, context: { newId: crypto.randomUUID() } });
+const message = (event) => ({ event, context: { newId: crypto.randomUUID(), now: Date.now() } });
 
 /** Starts a client from the saved document. */
 function open(afterCrash) {
@@ -57,6 +57,11 @@ root.addEventListener("submit", (submit) => {
   submit.preventDefault();
   guard(() => dispatch({ type, ...Object.fromEntries(new FormData(submit.target, submit.submitter)) }));
 });
+
+// `error` does not bubble, but it can be captured on the way down.
+root.addEventListener("error", ({ target }) => {
+  if (target instanceof HTMLImageElement) guard(() => dispatch({ type: "coverFailed", url: target.getAttribute("src") }));
+}, true);
 
 const loading = await loadModule().catch((error) => error);
 guard(() => {

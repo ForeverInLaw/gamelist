@@ -8,6 +8,8 @@ pub enum Command {
     Save { document: str }
     /// Empty the fields of a form.
     ResetForm { id: str }
+    /// Move the focus to an element, if the page shows it.
+    Focus { id: str }
 }
 
 @derive(std.Json, Eq, Show)
