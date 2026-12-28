@@ -22,7 +22,8 @@ priv fn alert(text: str) -> html.Html {
 priv fn editor(app: App) -> html.Html {
     html"""
         ${manual_form(app.manual_errors)}
-        ${library_section(app.library, app.failed_covers)}
+        ${navigation(app.library, app.filter)}
+        ${library_section(app.library, app.filter, app.failed_covers)}
         ${toast(app.notice)}
         """
 }
@@ -31,6 +32,7 @@ priv fn editor(app: App) -> html.Html {
 priv fn toast(notice: Option<Notice>) -> html.Html {
     let (text, undo) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
+        .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
         _ => ("", html.Html.empty())
     }

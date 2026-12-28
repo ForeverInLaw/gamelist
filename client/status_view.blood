@@ -1,0 +1,36 @@
+/// The control that shows and changes the status of one game.
+namespace client
+
+/// The id of the button that opens the choice for an entry.
+pub fn status_button(entry_id: str) -> str { "status-$entry_id" }
+
+/// The current status as a button that opens the choice. The browser runs the popover: Escape or a
+/// press outside closes it, and the focus returns to the button.
+pub fn status_control(entry: Entry) -> html.Html {
+    let choice = "statuses-${entry.id}"
+    let name = entry.game.name
+    html"""
+        <button id="${status_button(entry.id)}" type="button" popovertarget="$choice"
+            aria-label="${status_label(name, entry.status)}">${status_name(entry.status)}</button>
+        <div id="$choice" popover role="group" aria-label="${status_choice_label(name)}">${status_form(entry)}</div>
+        """
+}
+
+/// One button per status. It has no `id`, so a page may show it for the same entry twice.
+pub fn status_form(entry: Entry) -> html.Html {
+    let choices = [choice_button(status, status == entry.status) for status in STATUSES]
+    html"""
+        <form data-event="setStatus">
+            <input type="hidden" name="id" value="${entry.id}">
+            $choices
+        </form>
+        """
+}
+
+priv fn choice_button(status: Status, current: bool) -> html.Html {
+    let state = html.Attrs.new().aria("pressed", "$current")
+    if current { state = state.flag("autofocus") }
+    html"""
+        <button name="status" value="${status.key()}" $state>${status_name(status)}</button>
+        """
+}

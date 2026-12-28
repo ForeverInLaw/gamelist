@@ -32,3 +32,14 @@ fn tile_of(reply: Reply, id: str) -> str fails { std.NotFound } {
     let to = reply.html.find_from("</li>", from)?
     reply.html[from..to].clone()
 }
+
+/// Presses a button of a form in a tile or in the navigation: the event goes in as the JSON the browser makes of the form.
+fn press(mut app: App, form: str) -> Reply fails { std.json.Bad } {
+    let text = "{\"event\":$form,\"context\":{\"newId\":\"unused\",\"now\":1700000000000}}"
+    let message = std.json.decode<Message>(text)?
+    app.step(message.event, message.context)
+}
+
+fn set_status(mut app: App, id: str, status: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"setStatus\",\"id\":\"$id\",\"status\":\"$status\"}")?
+}

@@ -59,6 +59,8 @@ root.addEventListener("submit", (submit) => {
   const type = submit.target.dataset.event;
   if (!type) return;
   submit.preventDefault();
+  // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
+  submit.submitter?.closest("[popover]")?.hidePopover();
   guard(() => dispatch({ type, ...Object.fromEntries(new FormData(submit.target, submit.submitter)) }));
 });
 

@@ -1,0 +1,26 @@
+/// What the visitor is doing with a game. Every game has exactly one status.
+namespace client
+
+@derive(Copy, std.Json, Eq, Show)
+@std.Json(rename_all: "snake_case")
+pub enum Status {
+    WantToPlay
+    Playing
+    Completed
+    OnHold
+    Dropped
+}
+
+/// In the order the page lists them.
+const STATUSES: [Status; 5] = [.WantToPlay, .Playing, .Completed, .OnHold, .Dropped]
+
+/// The name in saved documents, events and markup. It must match what `std.Json` reads.
+pub fn Status.key(status: Status) -> str {
+    match status {
+        .WantToPlay => "want_to_play"
+        .Playing => "playing"
+        .Completed => "completed"
+        .OnHold => "on_hold"
+        .Dropped => "dropped"
+    }
+}

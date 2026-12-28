@@ -1,0 +1,30 @@
+/// The navigation: one button per filter, with the number of games behind it.
+namespace client
+
+pub fn filter_button(filter: Filter) -> str { "filter-${filter.key()}" }
+
+pub fn navigation(library: Library, current: Filter) -> html.Html {
+    let filters = [Filter.Only(status) for status in STATUSES]
+    let items = [filter_item(library, filter, filter == current) for filter in filters]
+    html"""
+        <nav id="navigation" aria-label="$LIBRARY">
+            <ul>${filter_item(library, .All, current == .All)}$items</ul>
+        </nav>
+        """
+}
+
+priv fn filter_item(library: Library, filter: Filter, current: bool) -> html.Html {
+    let (event, name) = match filter {
+        .All => ("showAll", ALL)
+        .Only(status) => ("showStatus", status_name(status))
+    }
+    let button = html.Attrs.new().aria("pressed", "$current")
+    if filter is .Only(status) { button = button.set("name", "status").set("value", status.key()) }
+    html"""
+        <li>
+            <form data-event="$event">
+                <button id="${filter_button(filter)}" $button>$name <span id="count-${filter.key()}">${library.count(filter)}</span></button>
+            </form>
+        </li>
+        """
+}

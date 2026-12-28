@@ -1,0 +1,113 @@
+namespace client
+
+fn filter_by(mut app: App, status: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"showStatus\",\"status\":\"$status\"}")?
+}
+
+fn show_all(mut app: App) -> Reply fails { std.json.Bad } { press(mut app, "{\"type\":\"showAll\"}")? }
+
+/// Which of the test's games the page shows, in the order it shows them.
+fn shown(reply: Reply) -> str {
+    let ids: Vec<str> = []
+    for part in reply.html.split("<li id=\"entry-") { ids.push(part[..2].clone()) }
+    ids.remove(0) ?? ""
+    std.text.join(ids, " ")
+}
+
+/// The navigation as the visitor reads it: the pressed filter in brackets, then the count.
+fn counts(reply: Reply) -> str fails { std.NotFound } {
+    let parts: Vec<str> = []
+    for key in ["all", "want_to_play", "playing", "completed", "on_hold", "dropped"] {
+        let from = reply.html.find("id=\"count-$key\">")? + key.len() + 12
+        let count = reply.html[from..reply.html.find_from("<", from)?].clone()
+        let button = reply.html.find("id=\"filter-$key\"")?
+        let pressed = reply.html[button..reply.html.find_from(">", button)?].contains("aria-pressed=\"true\"")
+        parts.push(if pressed { "[$count]" } else { count })
+    }
+    std.text.join(parts, " ")
+}
+
+/// a1 is Completed, a2 and a4 are Playing, a3 is Want to play. The page shows a4 first.
+fn library_of_four() -> App fails { std.json.Bad } {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3", "a4"] { let _ = add(mut app, id, "Game $id") }
+    let _ = set_status(mut app, "a1", "completed")?
+    let _ = set_status(mut app, "a2", "playing")?
+    let _ = set_status(mut app, "a4", "playing")?
+    app
+}
+
+test "a filter shows only its games, and All brings back the rest" {
+    let app = library_of_four()?
+    let playing = filter_by(mut app, "playing")?
+    assert shown(playing) == "a4 a2"
+    assert counts(playing)? == "4 1 [2] 1 0 0"
+    assert playing.commands.is_empty()
+    assert shown(filter_by(mut app, "completed")?) == "a1"
+    let all = show_all(mut app)?
+    assert shown(all) == "a4 a3 a2 a1"
+    assert counts(all)? == "[4] 1 2 1 0 0"
+}
+
+test "the counts follow every change at once, whatever is filtered" {
+    let app = library_of_four()?
+    let _ = filter_by(mut app, "playing")?
+    assert counts(set_status(mut app, "a2", "dropped")?)? == "4 1 [1] 1 0 1"
+    assert counts(send(mut app, .RemoveGame { id: "a4" }))? == "3 1 [0] 1 0 1"
+}
+
+test "a status without games says so, and an empty library still invites to add one" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    for expected in [("playing", "You are not playing anything right now."),
+                     ("completed", "You have not completed a game yet."),
+                     ("on_hold", "Nothing is on hold."), ("dropped", "You have not dropped any games.")] {
+        let html = filter_by(mut app, expected.0)?.html
+        assert html.contains(expected.1)
+        assert !html.contains("<ul id=\"library\"")
+    }
+    let _ = set_status(mut app, "a1", "playing")?
+    assert filter_by(mut app, "want_to_play")?.html.contains("Nothing is waiting to be played.")
+    assert send(mut app, .RemoveGame { id: "a1" }).html.contains("Your library is empty")
+}
+
+test "a game that leaves the filter passes the focus to the next one, or to the filter when none is left" {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3"] { let _ = add(mut app, id, "Game $id") }
+    let _ = filter_by(mut app, "want_to_play")?
+    // The page shows a3, a2, a1.
+    let middle = set_status(mut app, "a2", "playing")?
+    assert shown(middle) == "a3 a1"
+    assert middle.commands[1..] == [.Focus { id: "status-a1" }]
+    assert set_status(mut app, "a1", "playing")?.commands[1..] == [.Focus { id: "status-a3" }]
+    assert set_status(mut app, "a3", "playing")?.commands[1..] == [.Focus { id: "filter-want_to_play" }]
+}
+
+test "a game that stays in view keeps the focus where it is" {
+    let app = library_of_four()?
+    assert set_status(mut app, "a3", "dropped")?.commands.len() == 1
+}
+
+test "a new game is always in view" {
+    let app = library_of_four()?
+    let _ = filter_by(mut app, "want_to_play")?
+    let same = add(mut app, "b1", "Hades")
+    assert shown(same) == "b1 a3"
+    assert counts(same)? == "5 [2] 2 1 0 0"
+    let _ = filter_by(mut app, "playing")?
+    let widened = add(mut app, "b2", "Celeste")
+    assert shown(widened) == "b2 b1 a4 a3 a2 a1"
+    assert counts(widened)? == "[6] 3 2 1 0 0"
+}
+
+test "undo brings a game back with its status, and into view" {
+    let app = library_of_four()?
+    let before = filter_by(mut app, "completed")?
+    let _ = send(mut app, .RemoveGame { id: "a1" })
+    assert tile_of(send(mut app, .UndoRemove), "a1")? == tile_of(before, "a1")?
+    let _ = send(mut app, .RemoveGame { id: "a1" })
+    let _ = filter_by(mut app, "dropped")?
+    let elsewhere = send(mut app, .UndoRemove)
+    assert shown(elsewhere) == "a4 a3 a2 a1"
+    assert elsewhere.commands[1..] == [.Focus { id: "remove-a1" }]
+}
