@@ -20,6 +20,15 @@ pub enum Event {
     DownloadStored
     /// Take out the list on the page.
     DownloadList
+    /// Find games by the text in the search field.
+    Search { text: str }
+    /// What the server said to the `Search` command with this `request`: an HTTP status, 0 when there
+    /// was no answer, and the body.
+    SearchAnswered { request: str, status: u32, body: str = "" }
+    /// Add one of the games found; `id` is the one in the catalog.
+    AddFoundGame { id: str }
+    /// Type in the game that was not found.
+    NameByHand
     /// The fields as they were typed.
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     ShowAll

@@ -7,7 +7,7 @@ pub fn save_warning(saving: Saving) -> html.Html {
     html"""
         <div id="unsaved">
             ${alert(SAVE_REFUSED)}
-            <form data-event="retrySave"><button>$RETRY_SAVE</button></form>
+            <form data-event="retrySave"><button>$TRY_AGAIN</button></form>
         </div>
         """
 }

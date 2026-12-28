@@ -12,6 +12,7 @@ pub fn page(app: App) -> html.Html {
         <h1>$TITLE</h1>
         $recovered
         $body
+        <footer id="credit"><p>$CREDIT <a href="https://www.igdb.com">IGDB.com</a></p></footer>
         """
 }
 
@@ -24,6 +25,7 @@ priv fn alert(text: str) -> html.Html {
 priv fn editor(app: App) -> html.Html {
     html"""
         ${save_warning(app.saving)}
+        ${search_section(app.search, app.library, app.failed_covers)}
         ${manual_form(app.manual_errors)}
         ${navigation(app.library, app.filter)}
         ${library_section(app.library, app.filter, app.failed_covers)}

@@ -28,7 +28,7 @@ function apply({ html, commands }) {
       beforeNodeMorphed: (element, next) => !element.isEqualNode(next),
     },
   });
-  commands.map(runCommand).filter(Boolean).forEach(deliver);
+  commands.map((command) => runCommand(command, report)).filter(Boolean).forEach(deliver);
 }
 
 /**
@@ -39,6 +39,9 @@ function dispatch(event) {
   catchUp();
   deliver(event);
 }
+
+/** Sends an event that did not start on the page. */
+const report = (event) => guard(() => dispatch(event));
 
 function catchUp() {
   const change = takeChange();
@@ -69,14 +72,28 @@ function guard(work) {
   }
 }
 
+const TYPING_PAUSE = 250;
+let typing;
+const isLive = (form) => form?.hasAttribute("data-live");
+
+const sendForm = (form, button) =>
+  dispatch({ type: form.dataset.event, ...Object.fromEntries(new FormData(form, button)) });
+
 // A form marked `data-event="name"` sends that event with its fields.
 root.addEventListener("submit", (submit) => {
-  const type = submit.target.dataset.event;
-  if (!type) return;
+  if (!submit.target.dataset.event) return;
   submit.preventDefault();
+  if (isLive(submit.target)) clearTimeout(typing);
   // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
   submit.submitter?.closest("[popover]")?.hidePopover();
-  guard(() => dispatch({ type, ...Object.fromEntries(new FormData(submit.target, submit.submitter)) }));
+  guard(() => sendForm(submit.target, submit.submitter));
+});
+
+// One marked `data-live` also sends it after a pause in typing.
+root.addEventListener("input", ({ target: { form } }) => {
+  if (!isLive(form)) return;
+  clearTimeout(typing);
+  typing = setTimeout(() => guard(() => sendForm(form)), TYPING_PAUSE);
 });
 
 // `error` does not bubble, but it can be captured on the way down.

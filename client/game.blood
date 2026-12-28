@@ -4,9 +4,12 @@ namespace client
 /// A snapshot: the library shows it without asking anyone again.
 @derive(std.Json, Eq, Show)
 pub struct Game {
+    /// In the catalog. A game typed in by hand has none.
+    pub id: Option<u64> = .None
     pub name: str
     pub year: Option<u32> = .None
     pub platforms: Vec<str> = []
+    pub genres: Vec<str> = []
     /// Untrusted: show it only through `web_url`.
     pub cover: Option<str> = .None
 }

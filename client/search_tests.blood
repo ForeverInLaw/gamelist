@@ -1,0 +1,199 @@
+/// The search as the browser drives it: what was typed goes in, the answers of the server come back later.
+namespace client
+
+const DOOM: str = r#"{"id":7351,"name":"Doom","year":2016,"platforms":["PS4","PC"],"genres":["Shooter"],"cover":"https://img.example/doom.jpg"}"#
+const DOOM_1993: str = r#"{"id":673,"name":"Doom","year":1993,"platforms":["DOS"],"genres":["Shooter"],"cover":null}"#
+
+/// `request` becomes the id of the question.
+fn look_for(mut app: App, text: str, request: str = "q1") -> Reply {
+    send(mut app, .Search { text: text.clone() }, request)
+}
+
+fn answered(mut app: App, body: str, status: u32 = 200, request: str = "q1") -> Reply {
+    send(mut app, .SearchAnswered { request: request.clone(), status, body: body.clone() })
+}
+
+/// A visit on which "doom" has found the given games.
+fn found(games: str) -> App {
+    let app = opened(.None)
+    let _ = look_for(mut app, "doom")
+    let _ = answered(mut app, "[$games]")
+    app
+}
+
+/// The part of the page between an opening tag and the next closing one.
+fn part(html: str, from: str, to: str) -> str fails { std.NotFound } {
+    let start = html.find(from)?
+    html[start..html.find_from(to, start)?].clone()
+}
+
+fn result_of(reply: Reply, id: u64) -> str fails { std.NotFound } { part(reply.html, "<li id=\"found-$id\"", "</li>")? }
+
+/// What a screen reader is told about the search.
+fn announced(reply: Reply) -> str fails { std.NotFound } {
+    let status = part(reply.html, "<p id=\"search-status\" aria-live=\"polite\">", "</p>")?
+    status[status.find(">")? + 1..].clone()
+}
+
+test "typed text is searched for, and the games found show what tells them apart" {
+    let app = opened(.None)
+    let asked = look_for(mut app, " doom ")
+    assert asked.commands == [.Search { request: "q1", text: "doom" }]
+    let reply = answered(mut app, "[$DOOM,$DOOM_1993]")
+    let first = result_of(reply, 7351)?
+    for detail in ["<h2>Doom</h2>", "2016 · PS4, PC", "src=\"https://img.example/doom.jpg\"", "Add Doom (2016)"] {
+        assert first.contains(detail)
+    }
+    let second = result_of(reply, 673)?
+    for detail in ["1993 · DOS", "<div class=\"cover\" aria-hidden=\"true\">Doom</div>"] { assert second.contains(detail) }
+    assert reply.html.find("found-7351")? < reply.html.find("found-673")?
+    assert announced(reply)? == "2 games found"
+    assert reply.commands.is_empty()
+}
+
+test "one click adds a found game as wanted, with everything known about it" {
+    let app = found(DOOM)
+    let reply = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    let document = saved_document(reply)?
+    assert document.contains(DOOM)
+    let tile = tile_of(reply, "catalog-7351")?
+    for detail in ["Doom", "2016 · PS4, PC", "src=\"https://img.example/doom.jpg\"", "data-status=\"want_to_play\""] {
+        assert tile.contains(detail)
+    }
+    assert reply.html.contains("Added Doom")
+    assert next_visit(document).contains("entry-catalog-7351")
+}
+
+test "a game from the library is marked in the results and is not added twice" {
+    let app = found("$DOOM,$DOOM_1993")
+    assert result_of(send(mut app, .ShowAll), 7351)?.contains("Add</button>")
+    let reply = send(mut app, .AddFoundGame { id: "7351" })
+    let marked = result_of(reply, 7351)?
+    assert marked.contains("aria-disabled=\"true\"")
+    assert marked.contains("In library</button>")
+    // The button stays the same element, so the focus stays on it.
+    assert marked.contains("id=\"add-7351\"")
+    assert !result_of(reply, 673)?.contains("In library")
+
+    let again = send(mut app, .AddFoundGame { id: "7351" })
+    assert again.html == reply.html
+    assert again.commands.is_empty()
+
+    let removed = send(mut app, .RemoveGame { id: "catalog-7351" })
+    assert !result_of(removed, 7351)?.contains("In library")
+}
+
+test "the same game added in two tabs at once is one game" {
+    let (one, two) = (found(DOOM), found(DOOM))
+    let _ = send(mut one, .AddFoundGame { id: "7351" }, "u1")
+    let last = saved_document(send(mut two, .AddFoundGame { id: "7351" }, "u2"))?
+    let reply = send(mut one, .Stored { document: .Some(last) })
+    assert reply.html.count("<li id=\"entry-") == 1
+}
+
+test "only the answer to the latest question counts, in whatever order they come" {
+    let app = opened(.None)
+    let _ = look_for(mut app, "do", "q1")
+    let _ = look_for(mut app, "doom", "q2")
+    let early = answered(mut app, "[$DOOM_1993]", 200, "q1")
+    assert !early.html.contains("found-673")
+    let fresh = answered(mut app, "[$DOOM]", 200, "q2")
+    assert fresh.html.contains("found-7351")
+    for status in [200u32, 503] { assert answered(mut app, "[$DOOM_1993]", status, "q1").html == fresh.html }
+    // Not even a second answer to the same question.
+    assert answered(mut app, "[]", 200, "q2").html == fresh.html
+}
+
+test "an answer that comes after the field was emptied is ignored" {
+    let app = opened(.None)
+    let empty = look_for(mut app, "")
+    let _ = look_for(mut app, "doom", "q1")
+    assert look_for(mut app, " ", "q2").html == empty.html
+    assert answered(mut app, "[$DOOM]", 200, "q1").html == empty.html
+}
+
+test "a single letter and unchanged text ask nothing" {
+    let app = opened(.None)
+    assert look_for(mut app, "d").commands.is_empty()
+    assert look_for(mut app, "я").commands.is_empty()
+    assert !look_for(mut app, "ёж").commands.is_empty()
+    assert look_for(mut app, "ёж ").commands.is_empty()
+    let _ = answered(mut app, "[$DOOM]")
+    assert look_for(mut app, "ёж", "q2").commands.is_empty()
+}
+
+test "earlier games stay in place while the next answer is on its way" {
+    let app = found(DOOM)
+    let reply = look_for(mut app, "doom 6", "q2")
+    assert result_of(reply, 7351)?.contains("Add Doom (2016)")
+    assert announced(reply)? == "Searching…"
+}
+
+test "nothing found, no search right now, and too many searches are three different answers" {
+    let app = opened(.None)
+    let quiet = look_for(mut app, "")
+    assert announced(quiet)? == ""
+    let _ = look_for(mut app, "qzxqzx")
+    let nothing = answered(mut app, "[]")
+    assert announced(nothing)? == "No games found"
+    assert nothing.html.contains("data-event=\"nameByHand\"")
+    assert !nothing.html.contains("Try again")
+
+    let failures = [(503u32, "{\"code\":\"catalog_unavailable\"}"), (0, ""), (200, "<html>"), (502, "[]"), (200, "[{\"id\":1}]")]
+    for (status, body) in failures {
+        let _ = look_for(mut app, "doom", "q2")
+        let failed = answered(mut app, body, status, "q2")
+        assert announced(failed)? == "Search is unavailable right now"
+        assert failed.html.contains("Try again")
+        assert !failed.html.contains("nameByHand")
+        let _ = look_for(mut app, "")
+    }
+
+    let _ = look_for(mut app, "doom", "q3")
+    let busy = answered(mut app, "{\"code\":\"too_many_requests\"}", 429, "q3")
+    assert announced(busy)? == "Too many searches at once. Wait a moment"
+    assert busy.html.contains("Try again")
+}
+
+test "a failed search can be tried again with the same text" {
+    let app = opened(.None)
+    let _ = look_for(mut app, "doom")
+    let _ = answered(mut app, "", 0)
+    let again = look_for(mut app, "doom", "q2")
+    // The button that had the focus goes away.
+    assert again.commands == [.Search { request: "q2", text: "doom" }, .Focus { id: "search-field" }]
+    assert answered(mut app, "[$DOOM]", 200, "q2").html.contains("found-7351")
+}
+
+test "a game that was not found can be added by hand under the typed name" {
+    let app = opened(.None)
+    let _ = look_for(mut app, "My <own> game")
+    let _ = answered(mut app, "[]")
+    let reply = send(mut app, .NameByHand)
+    assert reply.commands == [.Fill { id: "game-name", text: "My <own> game" }, .Focus { id: "game-name" }]
+}
+
+test "the library works while the search does not" {
+    let app = opened(.None)
+    let _ = look_for(mut app, "doom")
+    let _ = answered(mut app, "", 0)
+    let reply = add(mut app, "a1", "Hades")
+    assert tile_of(reply, "a1")?.contains("Hades")
+    assert is_saving(reply)
+    assert is_saving(send(mut app, .RemoveGame { id: "a1" }))
+}
+
+test "what the catalog sends is shown as text, and only web covers are loaded" {
+    let app = found(r#"{"id":1,"name":"<script>alert(1)</script>","platforms":["<b>PC"],"cover":"javascript:alert(1)"}"#)
+    let reply = send(mut app, .AddFoundGame { id: "1" })
+    for shown in [result_of(reply, 1)?, tile_of(reply, "catalog-1")?] {
+        for tag in ["<script", "<b>", "<img", "javascript:"] { assert !shown.contains(tag) }
+    }
+}
+
+test "the source of the game data is named on every page" {
+    for stored in [Option<str>.None, .Some("{")] {
+        let page = send(mut App.new(), .Opened { stored: stored.clone() })
+        assert page.html.contains("Game data from <a href=\"https://www.igdb.com\">IGDB.com</a>")
+    }
+}

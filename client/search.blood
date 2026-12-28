@@ -1,0 +1,83 @@
+/// Finding games in the catalog: what was asked last, and what came of it.
+namespace client
+
+@derive(Eq, Show)
+pub struct Search {
+    /// As last typed, without the spaces around it.
+    pub text: str = ""
+    /// The question that is still open. An answer to any other question comes too late to matter.
+    pub waiting: Option<str> = .None
+    pub outcome: Outcome = .Blank
+}
+
+@derive(Eq, Show)
+pub enum Outcome {
+    /// There is no answer to show.
+    Blank
+    /// Empty when the catalog knows no such game.
+    Found { games: Vec<Game> }
+    /// The server takes no more searches for the moment.
+    Busy
+    Unavailable
+}
+
+/// Fewer characters match almost everything.
+const SHORTEST_SEARCH: u64 = 2
+
+fn App.search_for(mut app: App, typed: str, context: Context) -> Vec<Command> {
+    let text = typed.trim()
+    let repeated = text == app.search.text
+    let failed = app.search.outcome is .Busy || app.search.outcome is .Unavailable
+    if repeated && !failed { return [] }
+    if is_too_short(text) {
+        app.search = Search { text }
+        return []
+    }
+    // The games found before stay until the answer comes, or the page would jump with every letter.
+    let outcome = Outcome.Blank
+    if app.search.outcome is .Found { games } && !games.is_empty() { outcome = app.search.outcome.clone() }
+    let request = context.new_id.clone()
+    app.search = Search { text: text.clone(), waiting: .Some(request.clone()), outcome }
+    let commands: Vec<Command> = [.Search { request, text }]
+    // The button that had the focus goes away with the failure.
+    if repeated { commands.push(.Focus { id: SEARCH_FIELD }) }
+    commands
+}
+
+priv fn is_too_short(text: str) -> bool {
+    let count: u64 = 0
+    for _ in text.chars() { count += 1 }
+    count < SHORTEST_SEARCH
+}
+
+fn App.take_answer(mut app: App, request: str, status: u32, body: str) -> Vec<Command> {
+    if app.search.waiting != .Some(request.clone()) { return [] }
+    app.search.waiting = .None
+    app.search.outcome = match status {
+        200 => read_games(body)
+        429 => .Busy
+        _ => .Unavailable
+    }
+    []
+}
+
+priv fn read_games(body: str) -> Outcome {
+    let games = std.json.decode<Vec<Game>>(body) catch { std.json.Bad { .. } => return .Unavailable }
+    // Without an id a game could not be recognised in the library.
+    if games.find_index({ game => game.id is .None }) is .Some(_) { return .Unavailable }
+    .Found { games }
+}
+
+/// `id` is the one in the catalog.
+fn App.add_found(mut app: App, id: str, context: Context) -> Vec<Command> {
+    let .Found { games } = app.search.outcome.clone() else { return [] }
+    for game in games {
+        if game.id is .Some(known) && "$known" == id { return app.add_game(game.clone(), context) }
+    }
+    []
+}
+
+/// Goes on in the manual form with the text that found nothing.
+fn App.name_by_hand(app: App) -> Vec<Command> {
+    [.Fill { id: NAME_FIELD, text: app.search.text.clone() }, .Focus { id: NAME_FIELD }]
+}

@@ -12,6 +12,7 @@ pub struct App {
     priv saving: Saving = .Fine
     /// Lasts for one visit.
     priv filter: Filter = .All
+    priv search: Search = Search {}
     priv notice: Option<Notice> = .None
     /// What was wrong with the manual form when it was last sent.
     priv manual_errors: ManualErrors = ManualErrors {}
@@ -53,6 +54,10 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .RetrySave => app.retry_save()
         .DownloadStored => app.download_stored()
         .DownloadList => app.download_list()
+        .Search { text } => app.search_for(text, context)
+        .SearchAnswered { request, status, body } => app.take_answer(request, status, body)
+        .AddFoundGame { id } => app.add_found(id, context)
+        .NameByHand => app.name_by_hand()
         .AddManualGame { name, year, platform, cover } =>
             app.add_manual(ManualForm { name, year, platform, cover }, context)
         .ShowAll => app.show(.All)
@@ -89,10 +94,12 @@ priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<
     }
 }
 
-/// Every way to add a game ends here.
-priv fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command> {
+/// Every way to add a game ends here. A game from the catalog is added only once.
+fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command> {
+    let id = if game.id is .Some(known) { catalog_entry(known) } else { context.new_id.clone() }
+    if app.library.get(id) is .Some(_) { return [] }
     app.notice = .Some(.Added { name: game.name.clone() })
-    let entry = Entry { id: context.new_id.clone(), game, added_at: context.now }
+    let entry = Entry { id, game, added_at: context.now }
     app.reveal(entry)
     app.library.add(entry)
     []

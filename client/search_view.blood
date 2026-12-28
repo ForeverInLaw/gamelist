@@ -1,0 +1,67 @@
+/// The search field and what was found.
+namespace client
+
+const SEARCH_FORM: str = "search-form"
+const SEARCH_FIELD: str = "search-field"
+
+pub fn search_section(search: Search, library: Library, failed_covers: Vec<str>) -> html.Html {
+    html"""
+        <search id="search">
+            <form id="$SEARCH_FORM" data-event="search" data-live>
+                <label for="$SEARCH_FIELD">$SEARCH</label>
+                <input id="$SEARCH_FIELD" type="search" name="text" autocomplete="off" maxlength="100">
+            </form>
+            <p id="search-status" aria-live="polite">${search.summary()}</p>
+            ${results(search.outcome, library, failed_covers)}
+        </search>
+        """
+}
+
+/// What to announce about the search.
+priv fn Search.summary(search: Search) -> str {
+    if search.waiting is .Some(_) { return SEARCHING }
+    match search.outcome {
+        .Blank => ""
+        .Found { games } => found_notice(games.len())
+        .Busy => SEARCH_BUSY
+        .Unavailable => SEARCH_UNAVAILABLE
+    }
+}
+
+priv fn results(outcome: Outcome, library: Library, failed_covers: Vec<str>) -> html.Html {
+    match outcome {
+        .Blank => html.Html.empty()
+        .Found { games } => {
+            if games.is_empty() {
+                return html"""
+                    <form id="name-by-hand" data-event="nameByHand"><button>$NAME_BY_HAND</button></form>
+                    """
+            }
+            let items = [result(game, library, failed_covers) for game in games]
+            html"""
+                <ul id="results" aria-label="$RESULTS">$items</ul>
+                """
+        }
+        .Busy | .Unavailable => html"""
+            <button id="search-again" form="$SEARCH_FORM">$TRY_AGAIN</button>
+            """
+    }
+}
+
+/// The button stays when the game is in the library: it may have the focus.
+priv fn result(game: Game, library: Library, failed_covers: Vec<str>) -> html.Html {
+    let .Some(id) = game.id else { return html.Html.empty() }
+    let known = library.get(catalog_entry(id)) is .Some(_)
+    let button = html.Attrs.new().set("name", "id").set("value", "$id").aria("label", add_label(game, known))
+    if known { button = button.aria("disabled", "true") }
+    html"""
+        <li id="found-$id">
+            ${cover(game, failed_covers)}
+            <h2>${game.name}</h2>
+            ${details(game)}
+            <form data-event="addFoundGame">
+                <button id="add-$id" $button>${if known { IN_LIBRARY } else { ADD }}</button>
+            </form>
+        </li>
+        """
+}

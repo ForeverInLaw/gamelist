@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { stubSearch } from "./catalog.js";
 
 const MARKUP = `<img src=x onerror="alert(1)"> & "quotes"`;
 
-test("a visitor adds games, reloads, and survives a crash of the client", async ({ page }) => {
+test("a visitor finds games, adds them, reloads, and survives a crash of the client", async ({ page }) => {
   const problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("dialog", (dialog) => problems.push(`dialog: ${dialog.message()}`));
@@ -18,17 +19,29 @@ test("a visitor adds games, reloads, and survives a crash of the client", async 
     await field.press("Enter");
   };
 
+  await stubSearch(page, () => [
+    { id: 1, name: "Hades", year: 2020, platforms: ["PC", "Switch"], genres: ["Indie"], cover: null },
+    { id: 2, name: "Celeste", year: 2018, platforms: ["PC"], genres: ["Platform"], cover: null },
+  ]);
   await page.goto("/");
 
-  await test.step("a new tile leaves the other elements and the focus alone", async () => {
-    await add("Hades");
+  await test.step("games are found and added from the keyboard", async () => {
+    await page.getByLabel("Search games").pressSequentially("es");
+    await expect(page.getByText("2 games found")).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await expect(names).toHaveText(["Hades"]);
-    const input = await field.elementHandle();
+    await expect(tiles.first()).toContainText("2020 · PC, Switch");
+    await expect(page.getByRole("button", { name: "In library: Hades (2020)" })).toBeFocused();
+  });
+
+  await test.step("a new tile leaves the other elements and the focus alone", async () => {
+    const input = await page.getByRole("button", { name: "Add Celeste (2018)" }).elementHandle();
     const first = await tiles.first().elementHandle();
 
-    await add("Celeste");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
     await expect(names).toHaveText(["Celeste", "Hades"]);
-    await expect(field).toHaveValue("");
     expect(await input.evaluate((node) => node.isConnected && node === document.activeElement)).toBe(true);
     expect(await first.evaluate((node) => node === document.querySelector("#library").lastElementChild)).toBe(true);
   });
