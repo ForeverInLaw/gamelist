@@ -10,6 +10,8 @@ pub struct App {
     /// The saved document that could not be read. As long as there is one, nothing is saved over it.
     priv blocked: Option<Blocked> = .None
     priv saving: Saving = .Fine
+    /// Lasts for one visit.
+    priv filter: Filter = .All
     priv notice: Option<Notice> = .None
     /// What was wrong with the manual form when it was last sent.
     priv manual_errors: ManualErrors = ManualErrors {}
@@ -23,6 +25,7 @@ pub struct App {
 pub enum Notice {
     Recovered
     Added { name: str }
+    Moved { name: str, status: Status }
     Removed { removed: Removed }
 }
 
@@ -52,6 +55,9 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .DownloadList => app.download_list()
         .AddManualGame { name, year, platform, cover } =>
             app.add_manual(ManualForm { name, year, platform, cover }, context)
+        .ShowAll => app.show(.All)
+        .ShowStatus { status } => app.show(.Only(status))
+        .SetStatus { id, status } => app.set_status(id, status)
         .RemoveGame { id } => app.remove_game(id)
         .UndoRemove => app.undo_remove()
         .CoverFailed { url } => {
@@ -86,8 +92,47 @@ priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<
 /// Every way to add a game ends here.
 priv fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command> {
     app.notice = .Some(.Added { name: game.name.clone() })
-    app.library.add(Entry { id: context.new_id.clone(), game, added_at: context.now })
+    let entry = Entry { id: context.new_id.clone(), game, added_at: context.now }
+    app.reveal(entry)
+    app.library.add(entry)
     []
+}
+
+priv fn App.show(mut app: App, filter: Filter) -> Vec<Command> {
+    app.filter = filter
+    []
+}
+
+/// A game that comes into the library must not look lost: a filter that would hide it gives way to All.
+priv fn App.reveal(mut app: App, entry: Entry) {
+    if !app.filter.shows(entry) { app.filter = .All }
+}
+
+priv fn App.set_status(mut app: App, id: str, status: Status) -> Vec<Command> {
+    let .Some(entry) = app.library.get(id) else { return [] }
+    if entry.status == status { return [] }
+    let was_shown = app.filter.shows(entry)
+    let next = app.neighbour(id)
+    app.library.set_status(id, status)
+    entry.status = status
+    let leaves = was_shown && !app.filter.shows(entry)
+    app.notice = .Some(.Moved { name: entry.game.name, status })
+    // The button that had the focus goes away with the game.
+    if leaves { [.Focus { id: next }] } else { [] }
+}
+
+/// Where the focus goes when a game leaves the filter: to the next game, else to the one before it,
+/// else to the filter.
+priv fn App.neighbour(app: App, id: str) -> str {
+    let shown = app.library.shown(app.filter)
+    let at = shown.find_index { e => e.id == id } ?? 0
+    if at + 1 < shown.len() {
+        status_button(shown[at + 1].id)
+    } else if at > 0 {
+        status_button(shown[at - 1].id)
+    } else {
+        filter_button(app.filter)
+    }
 }
 
 priv fn App.remove_game(mut app: App, id: str) -> Vec<Command> {
@@ -101,6 +146,7 @@ priv fn App.undo_remove(mut app: App) -> Vec<Command> {
     let .Some(.Removed { removed }) = app.notice.clone() else { return [] }
     let id = removed.entry.id.clone()
     app.notice = .None
+    app.reveal(removed.entry)
     app.library.restore(removed)
     [.Focus { id: remove_button(id) }]
 }

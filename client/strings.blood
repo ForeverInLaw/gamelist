@@ -29,6 +29,33 @@ const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want t
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
+// Statuses
+fn status_name(status: Status) -> str {
+    match status {
+        .WantToPlay => "Want to play"
+        .Playing => "Playing"
+        .Completed => "Completed"
+        .OnHold => "On hold"
+        .Dropped => "Dropped"
+    }
+}
+
+const ALL: str = "All"
+
+fn empty_status(status: Status) -> str {
+    match status {
+        .WantToPlay => "Nothing is waiting to be played."
+        .Playing => "You are not playing anything right now."
+        .Completed => "You have not completed a game yet."
+        .OnHold => "Nothing is on hold."
+        .Dropped => "You have not dropped any games."
+    }
+}
+
+fn status_label(name: str, status: Status) -> str { "Status of $name: ${status_name(status)}" }
+fn status_choice_label(name: str) -> str { "Status of $name" }
+fn moved_notice(name: str, status: Status) -> str { "Moved $name to ${status_name(status)}" }
+
 fn remove_label(name: str) -> str { "Remove $name" }
 fn added_notice(name: str) -> str { "Added $name" }
 fn removed_notice(name: str) -> str { "Removed $name" }

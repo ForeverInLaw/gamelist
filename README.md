@@ -34,7 +34,7 @@ After a change to `deps` in a `package.blood`, run `blood pkg lock` in the toolc
 
 An event goes into the client; the whole page as HTML and a list of commands come out. The browser side only sends events, inserts the HTML and carries out the commands.
 
-- `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `game.blood` and `library.blood` are the data, `document.blood` is how it is saved, `manual.blood` is a game typed in by hand, `view.blood` is the page and `*_view.blood` its parts, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
+- `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `game.blood`, `status.blood` and `library.blood` are the data, `filter.blood` is which part of the library is shown, `document.blood` is how it is saved, `manual.blood` is a game typed in by hand, `view.blood` is the page and `*_view.blood` its parts, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
 - `web/`: the page shell. `app.js` moves events and HTML, `commands.js` carries out commands, `client.js` calls the module. [Idiomorph](https://github.com/bigskysoftware/idiomorph) updates the page and keeps elements that have an `id`.
 - `server/`: serves `web/` and sets the security headers.
 - `e2e/`: the browser scenario.

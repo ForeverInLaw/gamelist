@@ -88,7 +88,7 @@ test("a save the browser refuses is announced, and the game is saved once there 
 });
 
 test("a saved list that cannot be read stays as it is and can be downloaded", async ({ page }) => {
-  const damaged = `{"schema":3,"entries":[{"id":"a1","game":{"name":"Hades é"`;
+  const damaged = `{"schema":4,"entries":[{"id":"a1","game":{"name":"Hades é"`;
   await page.goto("/");
   await page.evaluate((text) => localStorage.setItem("gamelist", text), damaged);
   await page.reload();

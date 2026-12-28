@@ -35,6 +35,20 @@ test "changes made in both tabs at once survive the save that came last" {
     assert !is_saving(settled)
 }
 
+test "statuses given to different games at once are both kept" {
+    let (one, two) = two_tabs()?
+    let _ = hears(mut two, saved_document(add(mut one, "a2", "Celeste"))?)
+    let _ = set_status(mut one, "a1", "playing")?
+    let last = saved_document(set_status(mut two, "a2", "completed")?)?
+
+    let repaired = hears(mut one, last)
+    let settled = hears(mut two, saved_document(repaired)?)
+    for reply in [repaired.clone(), settled.clone()] {
+        assert tile_of(reply, "a1")?.contains("data-status=\"playing\"")
+        assert tile_of(reply, "a2")?.contains("data-status=\"completed\"")
+    }
+}
+
 test "undo brings a game back in the other tab too" {
     let (one, two) = two_tabs()?
     let removed = send(mut one, .RemoveGame { id: "a1" })

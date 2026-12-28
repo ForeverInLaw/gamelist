@@ -41,8 +41,8 @@ pub fn merge(mine: Replica, theirs: Replica) -> Replica {
     for (id, at) in mine.changed.entries() {
         let known = theirs.changed.get_cloned(id)
         if known is .None || at > (known ?? 0) {
-            if mine.library.index_of(id) is .Some(i) {
-                merged.library.put(mine.library.entries[i].clone())
+            if mine.library.get(id) is .Some(entry) {
+                merged.library.put(entry)
             } else {
                 let _ = merged.library.remove(id)
             }

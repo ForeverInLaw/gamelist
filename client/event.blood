@@ -22,7 +22,10 @@ pub enum Event {
     DownloadList
     /// The fields as they were typed.
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
+    ShowAll
+    ShowStatus { status: Status }
     RemoveGame { id: str }
+    SetStatus { id: str, status: Status }
     /// Take back the last removal.
     UndoRemove
     /// An image could not be loaded; `url` is its `src` as the page has it.

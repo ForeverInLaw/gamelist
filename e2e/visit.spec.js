@@ -103,6 +103,52 @@ test("a cover from another site is shown, and one that fails gives way to the na
   expect(replaced.height).toBeCloseTo(shown.height, 0);
 });
 
+test.describe("statuses", () => {
+  test.use({ hasTouch: true });
+
+  test("a status is changed by keyboard, mouse and touch, and the focus is never lost", async ({ page }) => {
+    const names = page.getByRole("list", { name: "Library" }).getByRole("heading");
+    const status = (name) => page.getByRole("button", { name: `Status of ${name}` });
+    const choice = (name) => page.getByRole("group", { name: `Status of ${name}` });
+    const filter = (name) => page.getByRole("navigation").getByRole("button", { name });
+
+    await page.goto("/");
+    for (const name of ["Hades", "Celeste", "Portal"]) {
+      await page.getByLabel("Game name").fill(name);
+      await page.getByLabel("Game name").press("Enter");
+    }
+    await filter("Want to play 3").click();
+
+    await status("Celeste").press("Enter");
+    await expect(choice("Celeste").getByRole("button", { name: "Want to play" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(choice("Celeste")).toBeHidden();
+    await expect(status("Celeste")).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(names).toHaveText(["Portal", "Hades"]);
+    await expect(page.getByRole("status")).toHaveText("Moved Celeste to Playing");
+    await expect(status("Hades")).toBeFocused();
+
+    await filter("All 3").click();
+    await status("Hades").click();
+    await choice("Hades").getByRole("button", { name: "On hold" }).click();
+    await expect(choice("Hades")).toBeHidden();
+    await expect(status("Hades")).toHaveText("On hold");
+    await expect(status("Hades")).toBeFocused();
+
+    await status("Portal").tap();
+    await choice("Portal").getByRole("button", { name: "Dropped" }).tap();
+    await expect(status("Portal")).toHaveText("Dropped");
+    await expect(filter("Dropped 1")).toBeVisible();
+
+    await page.reload();
+    await expect(status("Celeste")).toHaveText("Playing");
+  });
+});
+
 /** Lets the test set `crashNext`: from the next event on, this client traps on every call, as it does after a real trap. */
 function makeCrashable() {
   const Instance = WebAssembly.Instance;
