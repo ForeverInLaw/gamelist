@@ -1,7 +1,8 @@
 // Connects the page to the client. The rules, the state and the HTML live in client/*.blood.
 import { Idiomorph } from "./vendor/idiomorph-0.8.0/idiomorph.esm.js";
 import { loadModule, startClient } from "./client.js";
-import { readDocument, runCommand } from "./commands.js";
+import { runCommand } from "./commands.js";
+import { onDocumentChange, readDocument, takeChange } from "./storage.js";
 
 const root = document.getElementById("app");
 
@@ -20,13 +21,31 @@ function apply({ html, commands }) {
   // Elements keep their identity by `id`.
   Idiomorph.morph(root, html, {
     morphStyle: "innerHTML",
-    // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
-    callbacks: { beforeAttributeUpdated: (name, _element, change) => !(name === "value" && change === "remove") },
+    callbacks: {
+      // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
+      beforeAttributeUpdated: (name, _element, change) => !(name === "value" && change === "remove"),
+      // Most of the page stays the same. Skipping those parts whole keeps a large library quick.
+      beforeNodeMorphed: (element, next) => !element.isEqualNode(next),
+    },
   });
-  commands.forEach(runCommand);
+  commands.map(runCommand).filter(Boolean).forEach(deliver);
 }
 
+/**
+ * Sends an event, after what another tab has saved since. Two tabs can still save at the same instant;
+ * then each hears of the other's document, and the client saves the two together.
+ */
 function dispatch(event) {
+  catchUp();
+  deliver(event);
+}
+
+function catchUp() {
+  const change = takeChange();
+  if (change) deliver({ type: "stored", document: change.document });
+}
+
+function deliver(event) {
   let reply;
   try {
     reply = send(message(event));
@@ -55,6 +74,8 @@ root.addEventListener("submit", (submit) => {
   const type = submit.target.dataset.event;
   if (!type) return;
   submit.preventDefault();
+  // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
+  submit.submitter?.closest("[popover]")?.hidePopover();
   guard(() => dispatch({ type, ...Object.fromEntries(new FormData(submit.target, submit.submitter)) }));
 });
 
@@ -68,4 +89,5 @@ guard(() => {
   if (loading instanceof Error) throw loading;
   module = loading;
   open(false);
+  onDocumentChange(() => guard(catchUp));
 });

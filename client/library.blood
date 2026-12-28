@@ -7,12 +7,39 @@ pub struct Entry {
     pub game: Game
     /// Milliseconds since 1970; 0 when the game was saved before dates were kept.
     pub added_at: u64
+    pub status: Status = .WantToPlay
 }
 
 @derive(Eq, Show)
 pub struct Library {
     /// In the order they were added.
     pub entries: Vec<Entry> = []
+}
+
+/// The games behind a filter, in the order the page shows them: the newest first.
+pub fn Library.shown(library: Library, filter: Filter) -> Vec<Entry> {
+    let entries = [entry.clone() for entry in library.entries if filter.shows(entry)]
+    entries.reverse()
+    entries
+}
+
+pub fn Library.count(library: Library, filter: Filter) -> u64 {
+    let count: u64 = 0
+    for entry in library.entries {
+        if filter.shows(entry) { count += 1 }
+    }
+    count
+}
+
+pub fn Library.get(library: Library, id: str) -> Option<Entry> {
+    let .Some(at) = library.index_of(id) else { return .None }
+    .Some(library.entries[at].clone())
+}
+
+/// Does nothing when there is no such game.
+pub fn Library.set_status(mut library: Library, id: str, status: Status) {
+    let .Some(at) = library.index_of(id) else { return }
+    library.entries[at].status = status
 }
 
 /// All it takes to bring a game back.
@@ -27,13 +54,27 @@ pub fn Library.add(mut library: Library, move entry: Entry) {
     library.entries.push(entry)
 }
 
+pub fn Library.index_of(library: Library, id: str) -> Option<u64> { library.entries.find_index { e => e.id == id } }
+
+/// Replaces the entry with the same id, or puts a new one among those added at that time.
+pub fn Library.put(mut library: Library, move entry: Entry) {
+    if library.index_of(entry.id) is .Some(at) {
+        library.entries[at] = entry
+        return
+    }
+    let at = library.entries.find_index { e => e.added_at > entry.added_at } ?? library.entries.len()
+    library.entries.insert(at, entry) ?? ()
+}
+
 pub fn Library.remove(mut library: Library, id: str) -> Option<Removed> {
-    let .Some(at) = library.entries.find_index { e => e.id == id } else { return .None }
+    let .Some(at) = library.index_of(id) else { return .None }
     let .Some(entry) = library.entries.try_remove(at) else { return .None }
     .Some(Removed { entry, at })
 }
 
+/// Does nothing if the game is back already, which another tab can bring about.
 pub fn Library.restore(mut library: Library, move removed: Removed) {
+    if library.index_of(removed.entry.id) is .Some(_) { return }
     let at = std.num.min(removed.at, library.entries.len())
     library.entries.insert(at, removed.entry) ?? ()
 }

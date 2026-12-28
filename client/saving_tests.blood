@@ -1,0 +1,30 @@
+namespace client
+
+test "a refused save is shown while the game stays, and the next change saves both" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let refused = send(mut app, .SaveFailed)
+    assert refused.html.contains("role=\"alert\"")
+    assert tile_of(refused, "a1")?.contains("Hades")
+    assert !is_saving(refused)
+
+    let document = saved_document(add(mut app, "a2", "Celeste"))?
+    assert document.contains("Hades")
+    assert document.contains("Celeste")
+    assert !send(mut app, .Saved).html.contains("role=\"alert\"")
+}
+
+test "a refused save can be tried again, and the focus does not get lost with the button" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    assert send(mut app, .SaveFailed).html.contains("data-event=\"retrySave\"")
+
+    let retried = send(mut app, .RetrySave)
+    assert saved_document(retried)?.contains("Hades")
+    assert send(mut app, .SaveFailed).commands.is_empty()
+
+    let _ = send(mut app, .RetrySave)
+    let done = send(mut app, .Saved)
+    assert !done.html.contains("retrySave")
+    assert done.commands == [.Focus { id: "app" }]
+}

@@ -5,6 +5,13 @@ namespace client
 const TITLE: str = "gamelist"
 const RECOVERED: str = "Something went wrong and the last change was lost. Your list is back as it was last saved."
 const UNREADABLE: str = "Your saved list could not be read. It has been left untouched in this browser."
+const NEWER_VERSION: str = "Your list was saved by a newer version of this site. It has been left untouched. Reload the page to open it."
+const DOWNLOAD_STORED: str = "Download the saved data"
+const DOWNLOAD_LIST: str = "Download the list from this page"
+const STORED_FILE: str = "gamelist-saved.json"
+const LIST_FILE: str = "gamelist.json"
+const SAVE_REFUSED: str = "This browser refused to save your latest changes. They are only on this page for now, and closing it loses them. Removing games frees up space."
+const RETRY_SAVE: str = "Try again"
 
 // The manual form
 const GAME_NAME: str = "Game name"
@@ -21,6 +28,33 @@ const LIBRARY: str = "Library"
 const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want to play, and it will be kept only in this browser."
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
+
+// Statuses
+fn status_name(status: Status) -> str {
+    match status {
+        .WantToPlay => "Want to play"
+        .Playing => "Playing"
+        .Completed => "Completed"
+        .OnHold => "On hold"
+        .Dropped => "Dropped"
+    }
+}
+
+const ALL: str = "All"
+
+fn empty_status(status: Status) -> str {
+    match status {
+        .WantToPlay => "Nothing is waiting to be played."
+        .Playing => "You are not playing anything right now."
+        .Completed => "You have not completed a game yet."
+        .OnHold => "Nothing is on hold."
+        .Dropped => "You have not dropped any games."
+    }
+}
+
+fn status_label(name: str, status: Status) -> str { "Status of $name: ${status_name(status)}" }
+fn status_choice_label(name: str) -> str { "Status of $name" }
+fn moved_notice(name: str, status: Status) -> str { "Moved $name to ${status_name(status)}" }
 
 fn remove_label(name: str) -> str { "Remove $name" }
 fn added_notice(name: str) -> str { "Added $name" }

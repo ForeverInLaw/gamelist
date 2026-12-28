@@ -4,8 +4,10 @@ namespace client
 @derive(std.Json, Eq, Show)
 @std.Json(tag: "type", rename_all: "camelCase")
 pub enum Command {
-    /// Keep the document; the next `Opened` event brings it back.
+    /// Keep the document; the next `Opened` event brings it back. Answered by `Saved` or `SaveFailed`.
     Save { document: str }
+    /// Give the visitor a file.
+    Download { name: str, text: str }
     /// Empty the fields of a form.
     ResetForm { id: str }
     /// Move the focus to an element, if the page shows it.

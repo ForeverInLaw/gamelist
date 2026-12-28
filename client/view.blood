@@ -1,11 +1,13 @@
 /// The page. Elements that must survive an update carry a stable `id`.
 namespace client
 
+/// The element of web/index.html that holds the page.
+const PAGE: str = "app"
 const UNDO_BUTTON: str = "undo-remove"
 
 pub fn page(app: App) -> html.Html {
     let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
-    let body = if app.locked { alert(UNREADABLE) } else { editor(app) }
+    let body = if app.blocked is .Some(blocked) { blocked_page(blocked, app.library) } else { editor(app) }
     html"""
         <h1>$TITLE</h1>
         $recovered
@@ -21,8 +23,10 @@ priv fn alert(text: str) -> html.Html {
 
 priv fn editor(app: App) -> html.Html {
     html"""
+        ${save_warning(app.saving)}
         ${manual_form(app.manual_errors)}
-        ${library_section(app.library, app.failed_covers)}
+        ${navigation(app.library, app.filter)}
+        ${library_section(app.library, app.filter, app.failed_covers)}
         ${toast(app.notice)}
         """
 }
@@ -31,6 +35,7 @@ priv fn editor(app: App) -> html.Html {
 priv fn toast(notice: Option<Notice>) -> html.Html {
     let (text, undo) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
+        .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
         _ => ("", html.Html.empty())
     }

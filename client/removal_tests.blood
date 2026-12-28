@@ -21,8 +21,8 @@ test "undo brings the game back with everything it had, in the same place" {
     let before = add(mut app, "a3", "Portal 2")
     let _ = remove(mut app, "a2")
     let after = send(mut app, .UndoRemove)
-    assert saved_document(after)? == saved_document(before)?
     assert tile_of(after, "a2")? == tile_of(before, "a2")?
+    assert next_visit(saved_document(after)?) == next_visit(saved_document(before)?)
     assert !after.html.contains("undo-remove")
     assert after.commands.contains(.Focus { id: "remove-a2" })
 }

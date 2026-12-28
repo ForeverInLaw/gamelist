@@ -12,12 +12,20 @@ fn opened(move stored: Option<str>) -> App {
     app
 }
 
+/// The page that a saved document opens to.
+fn next_visit(document: str) -> str {
+    let app = App.new()
+    send(mut app, .Opened { stored: .Some(document.clone()) }).html
+}
+
 fn add(mut app: App, id: str, name: str, year: str = "", platform: str = "", cover: str = "") -> Reply {
     let event = Event.AddManualGame {
         name: name.clone(), year: year.clone(), platform: platform.clone(), cover: cover.clone(),
     }
     send(mut app, event, id)
 }
+
+fn is_saving(reply: Reply) -> bool { (try saved_document(reply)) is .Ok(_) }
 
 fn saved_document(reply: Reply) -> str fails { std.NotFound } {
     for command in reply.commands {
@@ -31,4 +39,15 @@ fn tile_of(reply: Reply, id: str) -> str fails { std.NotFound } {
     let from = reply.html.find("<li id=\"entry-$id\"")?
     let to = reply.html.find_from("</li>", from)?
     reply.html[from..to].clone()
+}
+
+/// Presses a button of a form in a tile or in the navigation: the event goes in as the JSON the browser makes of the form.
+fn press(mut app: App, form: str) -> Reply fails { std.json.Bad } {
+    let text = "{\"event\":$form,\"context\":{\"newId\":\"unused\",\"now\":1700000000000}}"
+    let message = std.json.decode<Message>(text)?
+    app.step(message.event, message.context)
+}
+
+fn set_status(mut app: App, id: str, status: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"setStatus\",\"id\":\"$id\",\"status\":\"$status\"}")?
 }

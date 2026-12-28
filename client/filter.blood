@@ -1,0 +1,23 @@
+/// Which part of the library the page shows.
+namespace client
+
+@derive(Copy, Eq, Show)
+pub enum Filter {
+    All
+    Only(Status)
+}
+
+pub fn Filter.shows(filter: Filter, entry: Entry) -> bool {
+    match filter {
+        .All => true
+        .Only(status) => entry.status == status
+    }
+}
+
+/// Names the filter in the ids of the page.
+pub fn Filter.key(filter: Filter) -> str {
+    match filter {
+        .All => "all"
+        .Only(status) => status.key()
+    }
+}

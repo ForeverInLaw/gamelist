@@ -1,0 +1,72 @@
+/// Two apps stand for two tabs. A tab hears of the other's save as `Stored`, which may be after it
+/// has already saved over it.
+namespace client
+
+fn hears(mut app: App, document: str) -> Reply { send(mut app, .Stored { document: .Some(document.clone()) }) }
+
+fn two_tabs() -> (App, App) fails { std.NotFound } {
+    let first = opened(.None)
+    let document = saved_document(add(mut first, "a1", "Hades"))?
+    (first, opened(.Some(document)))
+}
+
+test "a game added in one tab appears in the other, which has nothing to save" {
+    let (one, two) = two_tabs()?
+    let reply = hears(mut two, saved_document(add(mut one, "a2", "Celeste"))?)
+    assert tile_of(reply, "a1")?.contains("Hades")
+    assert tile_of(reply, "a2")?.contains("Celeste")
+    assert !is_saving(reply)
+}
+
+test "changes made in both tabs at once survive the save that came last" {
+    let (one, two) = two_tabs()?
+    let _ = add(mut one, "a2", "Celeste")
+    let _ = send(mut one, .RemoveGame { id: "a1" })
+    let last = saved_document(add(mut two, "b1", "Portal 2"))?
+    assert last.contains("Hades")
+
+    let repaired = hears(mut one, last)
+    let settled = hears(mut two, saved_document(repaired)?)
+    for reply in [repaired.clone(), settled.clone()] {
+        assert reply.html.contains("id=\"entry-a2\"")
+        assert reply.html.contains("id=\"entry-b1\"")
+        assert !reply.html.contains("id=\"entry-a1\"")
+    }
+    assert !is_saving(settled)
+}
+
+test "statuses given to different games at once are both kept" {
+    let (one, two) = two_tabs()?
+    let _ = hears(mut two, saved_document(add(mut one, "a2", "Celeste"))?)
+    let _ = set_status(mut one, "a1", "playing")?
+    let last = saved_document(set_status(mut two, "a2", "completed")?)?
+
+    let repaired = hears(mut one, last)
+    let settled = hears(mut two, saved_document(repaired)?)
+    for reply in [repaired.clone(), settled.clone()] {
+        assert tile_of(reply, "a1")?.contains("data-status=\"playing\"")
+        assert tile_of(reply, "a2")?.contains("data-status=\"completed\"")
+    }
+}
+
+test "undo brings a game back in the other tab too" {
+    let (one, two) = two_tabs()?
+    let removed = send(mut one, .RemoveGame { id: "a1" })
+    assert !hears(mut two, saved_document(removed)?).html.contains("entry-a1")
+    let undone = send(mut one, .UndoRemove)
+    assert tile_of(hears(mut two, saved_document(undone)?), "a1")?.contains("Hades")
+}
+
+test "a change that was refused is saved together with what the other tab saved" {
+    let (one, two) = two_tabs()?
+    let _ = add(mut one, "a2", "Celeste")
+    let _ = send(mut one, .SaveFailed)
+    let document = saved_document(hears(mut one, saved_document(add(mut two, "b1", "Portal 2"))?))?
+    assert document.contains("Celeste")
+    assert document.contains("Portal 2")
+}
+
+test "a list wiped from the browser is saved again by the tab that still shows it" {
+    let (one, _) = two_tabs()?
+    assert saved_document(send(mut one, .Stored { document: .None }))?.contains("Hades")
+}

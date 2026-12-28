@@ -2,6 +2,8 @@
 /* Both leave room for the toast: under the last game, and under whatever the focus moves to. */
 html { scroll-padding-bottom: 4rem; }
 body { margin: 0 auto; max-width: 60rem; padding: 1rem 1rem 4rem; }
+/* In sight wherever the page is scrolled to. */
+#unsaved { background: Canvas; position: sticky; top: 0; }
 #add-game { display: grid; gap: 0.5rem; justify-items: start; }
 #add-game label { display: block; }
 #library { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); list-style: none; padding: 0; }
