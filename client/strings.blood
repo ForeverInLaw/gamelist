@@ -29,6 +29,16 @@ const EMPTY_LIBRARY: str = "Your library is empty. Add the first game you want t
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
+// The card
+const CLOSE: str = "Close"
+const STATUS: str = "Status"
+const RATING: str = "Rating"
+const NO_RATING: str = "None"
+const FACT_YEAR: str = "Year"
+const FACT_PLATFORMS: str = "Platforms"
+
+fn rating_text(rating: u8) -> str { "$rating/$TOP_RATING" }
+
 // Statuses
 fn status_name(status: Status) -> str {
     match status {
@@ -56,6 +66,8 @@ fn status_label(name: str, status: Status) -> str { "Status of $name: ${status_n
 fn status_choice_label(name: str) -> str { "Status of $name" }
 fn moved_notice(name: str, status: Status) -> str { "Moved $name to ${status_name(status)}" }
 
+fn open_label(name: str) -> str { "Open $name" }
 fn remove_label(name: str) -> str { "Remove $name" }
 fn added_notice(name: str) -> str { "Added $name" }
 fn removed_notice(name: str) -> str { "Removed $name" }
+fn removed_elsewhere_notice(name: str) -> str { "$name was removed in another tab" }

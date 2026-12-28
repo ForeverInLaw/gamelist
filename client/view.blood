@@ -28,7 +28,14 @@ priv fn editor(app: App) -> html.Html {
         ${navigation(app.library, app.filter)}
         ${library_section(app.library, app.filter, app.failed_covers)}
         ${toast(app.notice)}
+        ${open_game(app)}
         """
+}
+
+priv fn open_game(app: App) -> html.Html {
+    let .Some(id) = app.card else { return html.Html.empty() }
+    let .Some(entry) = app.library.get(id) else { return html.Html.empty() }
+    card(entry, app.failed_covers)
 }
 
 /// The status element is always there, because screen readers announce only changes inside it.
@@ -36,6 +43,7 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
     let (text, undo) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
         .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
+        .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
         _ => ("", html.Html.empty())
     }

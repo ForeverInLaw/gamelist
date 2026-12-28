@@ -17,6 +17,9 @@ priv fn empty(text: str) -> html.Html {
         """
 }
 
+/// The id of the button that opens the card of an entry.
+pub fn cover_button(entry_id: str) -> str { "cover-$entry_id" }
+
 /// The id of the button that removes an entry.
 pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
 
@@ -24,15 +27,24 @@ priv fn tile(entry: Entry, failed_covers: Vec<str>) -> html.Html {
     let name = entry.game.name
     html"""
         <li id="entry-${entry.id}" data-status="${entry.status.key()}">
-            ${cover(entry.game, failed_covers)}
+            <form data-event="openCard">
+                <button id="${cover_button(entry.id)}" name="id" value="${entry.id}" aria-haspopup="dialog"
+                    aria-label="${open_label(name)}">${cover(entry.game, failed_covers)}</button>
+            </form>
             <h2>$name</h2>
             ${details(entry.game)}
+            ${rating_mark(entry.rating)}
             ${status_control(entry)}
-            <form data-event="removeGame">
-                <button id="${remove_button(entry.id)}" name="id" value="${entry.id}"
-                    aria-label="${remove_label(name)}">$REMOVE</button>
-            </form>
+            ${remove_form(entry, html.Attrs.new().set("id", remove_button(entry.id)))}
         </li>
+        """
+}
+
+pub fn remove_form(entry: Entry, button: html.Attrs) -> html.Html {
+    html"""
+        <form data-event="removeGame">
+            <button name="id" value="${entry.id}" aria-label="${remove_label(entry.game.name)}" $button>$REMOVE</button>
+        </form>
         """
 }
 
@@ -47,8 +59,8 @@ priv fn details(game: Game) -> html.Html {
         """
 }
 
-/// The image, or the name in its place when there is none to show. The name is already in the tile,
-/// so neither is read out.
+/// The image, or the name in its place when there is none to show. The name is already beside it, so
+/// neither is read out.
 pub fn cover(game: Game, failed_covers: Vec<str>) -> html.Html {
     if game.cover is .Some(link) {
         if web_url(link) is .Some(url) {
@@ -60,6 +72,6 @@ pub fn cover(game: Game, failed_covers: Vec<str>) -> html.Html {
         }
     }
     html"""
-        <div class="cover" aria-hidden="true">${game.name}</div>
+        <span class="cover" aria-hidden="true">${game.name}</span>
         """
 }

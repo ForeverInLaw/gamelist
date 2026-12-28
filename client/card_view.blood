@@ -1,0 +1,43 @@
+/// The card of one game: everything known about it, and everything the visitor adds.
+namespace client
+
+const CARD: str = "card"
+priv const CARD_NAME: str = "card-name"
+
+/// The browser runs the dialog: `Command.ShowModal` opens it, and closing it sends `Event.CloseCard`.
+/// The wrapper covers all of it, so a press on the dialog itself is a press outside.
+pub fn card(entry: Entry, failed_covers: Vec<str>) -> html.Html {
+    html"""
+        <dialog id="$CARD" aria-labelledby="$CARD_NAME">
+            <article>
+                ${cover(entry.game, failed_covers)}
+                <h2 id="$CARD_NAME">${entry.game.name}</h2>
+                ${facts(entry.game)}
+                <fieldset>
+                    <legend>$STATUS</legend>
+                    ${status_form(entry)}
+                </fieldset>
+                ${rating_form(entry)}
+                ${remove_form(entry, html.Attrs.new())}
+                <form method="dialog"><button>$CLOSE</button></form>
+            </article>
+        </dialog>
+        """
+}
+
+/// What is known about the game, one row for each fact.
+priv fn facts(game: Game) -> html.Html {
+    let rows: Vec<html.Html> = []
+    if game.year is .Some(year) { rows.push(fact(FACT_YEAR, "$year")) }
+    if !game.platforms.is_empty() { rows.push(fact(FACT_PLATFORMS, std.text.join(game.platforms, ", "))) }
+    if rows.is_empty() { return html.Html.empty() }
+    html"""
+        <dl>$rows</dl>
+        """
+}
+
+priv fn fact(name: str, value: str) -> html.Html {
+    html"""
+        <div><dt>$name</dt><dd>$value</dd></div>
+        """
+}

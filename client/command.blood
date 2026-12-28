@@ -10,6 +10,8 @@ pub enum Command {
     Download { name: str, text: str }
     /// Empty the fields of a form.
     ResetForm { id: str }
+    /// Open a dialog over the page. The next page without it closes it.
+    ShowModal { id: str }
     /// Move the focus to an element, if the page shows it.
     Focus { id: str }
 }

@@ -51,3 +51,14 @@ fn press(mut app: App, form: str) -> Reply fails { std.json.Bad } {
 fn set_status(mut app: App, id: str, status: str) -> Reply fails { std.json.Bad } {
     press(mut app, "{\"type\":\"setStatus\",\"id\":\"$id\",\"status\":\"$status\"}")?
 }
+
+fn open_card(mut app: App, id: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"openCard\",\"id\":\"$id\"}")?
+}
+
+/// The open card, or an empty text when there is none.
+fn card_in(page: str) -> str {
+    let from = page.find("<dialog id=\"card\"") ?? return ""
+    let to = page.find_from("</dialog>", from) ?? return ""
+    page[from..to].clone()
+}

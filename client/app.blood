@@ -12,6 +12,8 @@ pub struct App {
     priv saving: Saving = .Fine
     /// Lasts for one visit.
     priv filter: Filter = .All
+    /// The id of the game whose card is open.
+    priv card: Option<str> = .None
     priv notice: Option<Notice> = .None
     /// What was wrong with the manual form when it was last sent.
     priv manual_errors: ManualErrors = ManualErrors {}
@@ -27,6 +29,8 @@ pub enum Notice {
     Added { name: str }
     Moved { name: str, status: Status }
     Removed { removed: Removed }
+    /// Another tab removed the game while its card was open here.
+    RemovedElsewhere { name: str }
 }
 
 pub fn App.new() -> App { App {} }
@@ -47,7 +51,7 @@ pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply
 priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Command> {
     match move event {
         .Opened { stored, after_crash } => app.open(stored, after_crash)
-        .Stored { document } => app.absorb(document)
+        .Stored { document } => app.hear_of(document)
         .Saved => app.save_done()
         .SaveFailed => app.save_refused()
         .RetrySave => app.retry_save()
@@ -57,7 +61,10 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
             app.add_manual(ManualForm { name, year, platform, cover }, context)
         .ShowAll => app.show(.All)
         .ShowStatus { status } => app.show(.Only(status))
+        .OpenCard { id } => app.open_card(id)
+        .CloseCard => app.close_card()
         .SetStatus { id, status } => app.set_status(id, status)
+        .Rate { id, rating } => app.rate(id, rating)
         .RemoveGame { id } => app.remove_game(id)
         .UndoRemove => app.undo_remove()
         .CoverFailed { url } => {
@@ -70,6 +77,14 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
 priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Command> {
     if after_crash { app.notice = .Some(.Recovered) }
     app.absorb(stored)
+}
+
+/// Another tab has saved.
+priv fn App.hear_of(mut app: App, document: Option<str>) -> Vec<Command> {
+    let before = app.library.shown(.All)
+    let commands = app.absorb(document)
+    commands.append_move(app.keep_card(before))
+    commands
 }
 
 priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<Command> {
@@ -112,32 +127,35 @@ priv fn App.set_status(mut app: App, id: str, status: Status) -> Vec<Command> {
     let .Some(entry) = app.library.get(id) else { return [] }
     if entry.status == status { return [] }
     let was_shown = app.filter.shows(entry)
-    let next = app.neighbour(id)
     app.library.set_status(id, status)
     entry.status = status
     let leaves = was_shown && !app.filter.shows(entry)
     app.notice = .Some(.Moved { name: entry.game.name, status })
-    // The button that had the focus goes away with the game.
-    if leaves { [.Focus { id: next }] } else { [] }
+    // The button that had the focus goes away with the game, unless it is the one in the card.
+    if leaves && app.card is .None { [app.focus_near(app.library.shown(.All), id, status_button)] } else { [] }
 }
 
-/// Where the focus goes when a game leaves the filter: to the next game, else to the one before it,
-/// else to the filter.
-priv fn App.neighbour(app: App, id: str) -> str {
-    let shown = app.library.shown(app.filter)
-    let at = shown.find_index { e => e.id == id } ?? 0
-    if at + 1 < shown.len() {
-        status_button(shown[at + 1].id)
-    } else if at > 0 {
-        status_button(shown[at - 1].id)
-    } else {
-        filter_button(app.filter)
+/// Moves the focus to the button of a game: the one with this id if the page shows it, else the next
+/// one in `order`, else the one before, else the filter. `order` may be older than the change that
+/// took the game away.
+fn App.focus_near(app: App, order: Vec<Entry>, id: str, button: fn(str) -> str) -> Command {
+    let at = order.find_index { e => e.id == id } ?? 0
+    let candidates = [order[i].id.clone() for i in at..order.len()]
+    let earlier = [order[i].id.clone() for i in 0..at]
+    earlier.reverse()
+    candidates.append_move(move earlier)
+    for candidate in candidates {
+        if app.library.get(candidate) is .Some(entry) {
+            if app.filter.shows(entry) { return .Focus { id: button(candidate) } }
+        }
     }
+    .Focus { id: filter_button(app.filter) }
 }
 
 priv fn App.remove_game(mut app: App, id: str) -> Vec<Command> {
     let .Some(removed) = app.library.remove(id) else { return [] }
     app.notice = .Some(.Removed { removed })
+    app.card = .None
     // The button that had the focus went away with the game.
     [.Focus { id: UNDO_BUTTON }]
 }
