@@ -5,6 +5,7 @@ const commands = {
   save: ({ document }) => ({ type: saveDocument(document) ? "saved" : "saveFailed" }),
   download: ({ name, text }) => download(name, new Blob([text], { type: "application/json" })),
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
+  showModal: ({ id }) => document.getElementById(id)?.showModal(),
   focus: ({ id }) => document.getElementById(id)?.focus(),
 };
 
