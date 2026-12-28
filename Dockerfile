@@ -26,6 +26,10 @@ wait $!
 SH
 
 FROM debian:trixie-slim
+# The certificates are for the requests to IGDB and Twitch.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=build /work/out/server /usr/local/bin/server
 COPY web /srv/web
 COPY --from=build /work/out/client.wasm /srv/web/client.wasm

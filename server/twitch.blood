@@ -64,12 +64,13 @@ priv fn usable(tokens: std.sync.Shared<std.sync.Mutex<Tokens>>, refused: Option<
 priv fn renew(
     tokens: std.sync.Shared<std.sync.Mutex<Tokens>>, refused: Option<str>, client_id: str, client_secret: str,
 ) -> str needs { http.Client, std.sys.Clock, std.sys.Stdio } fails { CatalogError } {
-    let now = std.sys.Clock.now()
-    if (tokens.with_mutex { t => now < t.ask_after }) { fail .Unavailable }
+    let asked = std.sys.Clock.now()
+    if (tokens.with_mutex { t => asked < t.ask_after }) { fail .Unavailable }
     let answer: Option<TokenReply> = try ask_twitch(client_id, client_secret)
+    let answered = std.sys.Clock.now()
     let .Some(reply) = answer else {
         let old = tokens.with_mutex { mut t =>
-            t.ask_after = now + AFTER_FAILURE
+            t.ask_after = answered + AFTER_FAILURE
             t.current.clone()
         }
         // One that is only due for renewal still works.
@@ -79,7 +80,7 @@ priv fn renew(
     let life = std.num.min(reply.expires_in, LONGEST_LIFE) * SECOND
     let token = reply.access_token.clone()
     tokens.with_mutex { mut t =>
-        t = Tokens { current: .Some(token.clone()), renew_at: now + life / 10 * 9, ask_after: now + AFTER_SUCCESS }
+        t = Tokens { current: .Some(token.clone()), renew_at: answered + life / 10 * 9, ask_after: answered + AFTER_SUCCESS }
     }
     reply.access_token
 }
@@ -95,10 +96,10 @@ priv fn ask_twitch(client_id: str, client_secret: str) -> TokenReply
     needs { http.Client, std.sys.Stdio }
     fails { CatalogError }
 {
-    let form = ""
+    let form = "grant_type=client_credentials&"
     std.url.push_query(mut form, "client_id", client_id)
+    form.push("&")
     std.url.push_query(mut form, "client_secret", client_secret)
-    std.url.push_query(mut form, "grant_type", "client_credentials")
     try {
         let request = http.ClientRequest.post("https://id.twitch.tv/oauth2/token")
             .with_text_body(form)
