@@ -1,0 +1,42 @@
+# gamelist
+
+A list of games to play, kept in your own browser. The server and the page logic are written in [Blood](https://github.com/anomalyco/blood) 0.0.26; the page logic runs as WebAssembly.
+
+## Run
+
+Needs Linux on x86-64 with Docker.
+
+```bash
+docker compose up --detach --build --wait
+```
+
+The site is at http://127.0.0.1:8791 and is not reachable from other machines. `GAMELIST_PORT` changes the port.
+
+## Test
+
+```bash
+bash scripts/check.sh                      # everything: compiler, tests, a visit in a real browser, a server crash
+bash scripts/blood.sh blood test client    # one part, in the pinned toolchain
+```
+
+Blood does not run on Windows. From Git Bash, the same work happens on a Linux host over SSH:
+
+```bash
+git config gamelist.host user@host         # once
+bash scripts/remote.sh check
+bash scripts/remote.sh blood test client
+bash scripts/remote.sh deploy              # builds and starts the site in /opt/gamelist
+```
+
+After a change to `deps` in a `package.blood`, run `blood pkg lock` in the toolchain and commit `package.lock`.
+
+## Layout
+
+An event goes into the client; the whole page as HTML and a list of commands come out. The browser side only sends events, inserts the HTML and carries out the commands.
+
+- `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `document.blood` is what gets saved, `view.blood` is the page, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
+- `web/`: the page shell. `app.js` moves events and HTML, `commands.js` carries out commands, `client.js` calls the module. [Idiomorph](https://github.com/bigskysoftware/idiomorph) updates the page and keeps elements that have an `id`.
+- `server/`: serves `web/` and sets the security headers.
+- `e2e/`: the browser scenario.
+
+To add a user action, add a variant to `Event`, handle it in `App.step`, and mark a form in the view with `data-event="variantName"`. The form's fields become the event's fields.
