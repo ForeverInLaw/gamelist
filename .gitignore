@@ -3,7 +3,9 @@
 .env.*
 !.env.example
 
-# Blood build output
+# Build output
 .blood/
+out/
 *.wasm
 *.profraw
+node_modules/
