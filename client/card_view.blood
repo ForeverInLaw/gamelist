@@ -18,6 +18,7 @@ pub fn card(entry: Entry, failed_covers: Vec<str>) -> html.Html {
                     ${status_form(entry)}
                 </fieldset>
                 ${rating_form(entry)}
+                ${note_form(entry)}
                 ${remove_form(entry, html.Attrs.new())}
                 <form method="dialog"><button>$CLOSE</button></form>
             </article>

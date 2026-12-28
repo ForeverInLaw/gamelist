@@ -20,6 +20,13 @@ fn App.rate(mut app: App, id: str, rating: str) -> Vec<Command> {
     []
 }
 
+fn App.write_note(mut app: App, id: str, note: str) -> Vec<Command> {
+    let .Some(entry) = app.library.get(id) else { return [] }
+    entry.note = clip_note(note)
+    app.library.put(entry)
+    []
+}
+
 /// Closes the card if a change from outside took its game or the whole list off the page. `before` is
 /// the library as it was, in the order of the page.
 fn App.keep_card(mut app: App, before: Vec<Entry>) -> Vec<Command> {

@@ -31,6 +31,8 @@ pub enum Event {
     SetStatus { id: str, status: Status }
     /// From 1 to 10, or empty to take the rating back.
     Rate { id: str, rating: str }
+    /// The whole text, sent in the pauses of typing.
+    WriteNote { id: str, note: str }
     /// Take back the last removal.
     UndoRemove
     /// An image could not be loaded; `url` is its `src` as the page has it.

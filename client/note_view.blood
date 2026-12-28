@@ -1,0 +1,16 @@
+/// The field for the note of the game in the card.
+namespace client
+
+/// The browser drops a line break right after the opening tag, so there must be one that is not the visitor's.
+pub fn note_form(entry: Entry) -> html.Html {
+    let full = if note_is_full(entry.note) { note_full(NOTE_LIMIT) } else { "" }
+    html"""
+        <form data-event="writeNote" data-autosend>
+            <input type="hidden" name="id" value="${entry.id}">
+            <label for="note">$NOTE</label>
+            <textarea id="note" name="note" rows="4" maxlength="$NOTE_LIMIT" aria-describedby="note-full">
+        ${entry.note}</textarea>
+            <p id="note-full" role="status">$full</p>
+        </form>
+        """
+}

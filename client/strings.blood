@@ -34,9 +34,11 @@ const CLOSE: str = "Close"
 const STATUS: str = "Status"
 const RATING: str = "Rating"
 const NO_RATING: str = "None"
+const NOTE: str = "Note"
 const FACT_YEAR: str = "Year"
 const FACT_PLATFORMS: str = "Platforms"
 
+fn note_full(limit: u64) -> str { "Notes can be up to $limit characters long." }
 fn rating_text(rating: u8) -> str { "$rating/$TOP_RATING" }
 
 // Statuses

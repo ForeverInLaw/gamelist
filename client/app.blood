@@ -65,6 +65,7 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .CloseCard => app.close_card()
         .SetStatus { id, status } => app.set_status(id, status)
         .Rate { id, rating } => app.rate(id, rating)
+        .WriteNote { id, note } => app.write_note(id, note)
         .RemoveGame { id } => app.remove_game(id)
         .UndoRemove => app.undo_remove()
         .CoverFailed { url } => {
