@@ -66,7 +66,7 @@ const GAMES: str = "/v4/games"
 test "searches, refused tokens and games by id share four requests a second" {
     provide {
         Offline, http.Client.Stub(.empty()), Record.OfIgdb(std.time.millis(10)), ByToken,
-        Twitch.App(move "id", move "secret"), Site(move "/web"),
+        Twitch.App(move "id", move "secret"), Site(move "/web", .Direct),
     } {
         twitch_gives("t1", ["t1"])
         http.ClientStubCtrl.on_post(GAMES, 200, "[$HADES]")

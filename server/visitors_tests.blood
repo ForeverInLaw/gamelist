@@ -1,0 +1,96 @@
+/// One visitor cannot use up the search for the others. Addresses are from the ranges for documentation.
+namespace server
+
+/// Searches for something new, `address` being what Cloudflare says about the visitor.
+fn search_from(address: str) -> http.TestRes needs { http.Exchange, http.ClientStubCtrl } fails { http.RouteConflict } {
+    let request = http.TestReq.get("/api/search?q=game+${http.ClientStubCtrl.request_count()}")
+    http.TestServer.new()?.call(request.header("CF-Connecting-IP", address))
+}
+
+/// Searches until the server has had enough, and says how many searches it took.
+fn searches_until_refused(address: str) -> u64 needs { http.Exchange, http.ClientStubCtrl } fails { http.RouteConflict } {
+    let count: u64 = 0
+    while count < 1_000 && search_from(address)?.status == 200 { count += 1 }
+    count
+}
+
+fn stub_igdb() needs { http.ClientStubCtrl } {
+    http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+    http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+}
+
+test "a visitor who searches without a pause is told to wait, the others go on" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        let count = searches_until_refused("203.0.113.7")?
+        assert count >= 40 && count < 100
+        let refusal = search_from("203.0.113.7")?
+        assert refusal.status == 429
+        assert refusal.body_text()? == r#"{"code":"too_many_requests","message":"Try again in a moment."}"#
+        assert refusal.header("Retry-After") == .Some("1")
+        assert search_from("203.0.113.8")?.status == 200
+        assert search_from("2001:db8::7")?.status == 200
+
+        std.sys.Clock.Test.advance(std.time.seconds(1))
+        assert search_from("203.0.113.7")?.status == 200
+    }
+}
+
+test "a refused visitor still gets what is known already" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        let _ = look_for("hades")?
+        let _ = searches_until_refused("203.0.113.7")?
+        let known = http.TestReq.get("/api/search?q=hades").header("CF-Connecting-IP", "203.0.113.7")
+        assert http.TestServer.new()?.call(known).status == 200
+    }
+}
+
+test "typing never meets the limit, not even one slow letter at a time" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        for _ in 0..60 {
+            assert search_from("203.0.113.7")?.status == 200
+            // The page waits for a pause of 300 ms before it searches.
+            std.sys.Clock.Test.advance(std.time.millis(400))
+        }
+    }
+}
+
+test "all addresses of one IPv6 network are one visitor" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        let _ = searches_until_refused("2001:db8:0:1::7")?
+        assert search_from("2001:db8:0:1:ffff:ffff:ffff:ffff")?.status == 429
+        assert search_from("2001:db8:0:2::7")?.status == 200
+    }
+}
+
+test "an IPv4 address is the same visitor in either spelling" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        let _ = searches_until_refused("203.0.113.7")?
+        assert search_from("::ffff:203.0.113.7")?.status == 429
+        assert search_from("::ffff:203.0.113.8")?.status == 200
+    }
+}
+
+test "outside the tunnel the address in the header counts for nothing" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        stub_igdb()
+        let _ = searches_until_refused("203.0.113.7")?
+        // Neither another address nor none is a way around the limit.
+        assert search_from("203.0.113.8")?.status == 429
+        assert look_for("something new")?.status == 429
+    }
+}
+
+test "in the tunnel, what is not an address is one visitor" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        let _ = searches_until_refused("nonsense")?
+        assert search_from("203.0.113.7, 203.0.113.8")?.status == 429
+        assert look_for("something new")?.status == 429
+        assert search_from("203.0.113.7")?.status == 200
+    }
+}

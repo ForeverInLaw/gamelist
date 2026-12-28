@@ -12,7 +12,7 @@ fn site() -> http.TestServer needs { std.sys.Fs, http.Exchange } fails { std.sys
 }
 
 test "the page and its assets arrive with the types a browser insists on" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         let site = site()?
         let page = site.get("/")
         assert page.status == 200
@@ -25,7 +25,7 @@ test "the page and its assets arrive with the types a browser insists on" {
 }
 
 test "every answer carries the content security policy" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         let site = site()?
         for path in ["/", "/assets/app.js", "/nope"] {
             let policy = site.get(path).header("Content-Security-Policy") ?? ""
@@ -40,7 +40,7 @@ test "every answer carries the content security policy" {
 }
 
 test "a browser asks again before using a stored copy, and an unchanged file is not sent twice" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         let site = site()?
         let first = site.get("/assets/app.js")
         assert first.header("Cache-Control") == .Some("no-cache")
@@ -51,7 +51,7 @@ test "a browser asks again before using a stored copy, and an unchanged file is 
 }
 
 test "nothing outside the web directory is served" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         let site = site()?
         assert site.get("/assets/../secret").status == 404
         assert site.get("/assets/%2e%2e/secret").status != 200

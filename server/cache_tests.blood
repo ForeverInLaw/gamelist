@@ -9,7 +9,7 @@ fn igdb_calls() -> u64 needs { http.ClientStubCtrl } {
 }
 
 test "the same search again is answered without asking IGDB" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
         let first = look_for("Hades")?
@@ -23,7 +23,7 @@ test "the same search again is answered without asking IGDB" {
 }
 
 test "a kept answer is asked for again on the next day at the latest" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
         let _ = look_for("hades")?
@@ -37,7 +37,7 @@ test "a kept answer is asked for again on the next day at the latest" {
 }
 
 test "finding nothing is an answer to keep, a failure is not" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         http.ClientStubCtrl.on_post(IGDB, 500, "")
         assert look_for("hades")?.status == 503
@@ -52,7 +52,7 @@ test "finding nothing is an answer to keep, a failure is not" {
 }
 
 test "the oldest answers make room for new ones" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
         for i in 0..2_001 {
@@ -69,7 +69,7 @@ test "the oldest answers make room for new ones" {
 }
 
 test "long answers make room sooner" {
-    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web") } {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         let long = "Doom ${"and Doom ".repeat(100)}"
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(std.text.join([row(i, "$long$i", i) for i in 1u64..21], ",")))
