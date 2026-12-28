@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# One check at a time per host: the limits below are for the whole host, and image builds share one compiler cache.
+exec 9>/tmp/gamelist-check.lock
+flock 9
+
 project=gamelist-check-$(basename "$PWD" | tr -cd 'a-z0-9-')
 export COMPOSE_PROJECT_NAME=$project GAMELIST_PORT=0
 work=$(mktemp -d)
