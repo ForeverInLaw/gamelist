@@ -1,0 +1,119 @@
+/// IGDB lets in whoever holds an app token from Twitch.
+namespace server
+
+@derive(Eq)
+pub struct Access {
+    pub client_id: str
+    pub token: str
+}
+
+pub shareable service Twitch {
+    /// What to sign a request to IGDB with. `refused` is the token IGDB has just turned down.
+    fn access(refused: Option<str>) -> Access fails { CatalogError }
+}
+
+priv struct Tokens {
+    current: Option<str> = .None
+    /// When to replace `current`, although it still works.
+    renew_at: u64 = 0
+    /// Twitch is not asked before this. Without it, a token refused again and again would mean a
+    /// new token for every search, and only the 25 newest stay valid.
+    ask_after: u64 = 0
+}
+
+const SECOND: u64 = 1_000_000_000
+const AFTER_FAILURE: u64 = 10 * SECOND
+const AFTER_SUCCESS: u64 = 600 * SECOND
+/// Tokens live about 60 days; the cap keeps a wild number from overflowing the clock.
+const LONGEST_LIFE: u64 = 10_000_000
+
+/// Keeps one token for everyone. `client_secret` goes only into the body of a request to Twitch.
+pub layer Twitch.App(move client_id: str, move client_secret: str): Twitch
+    needs { http.Client, std.sys.Clock, std.sys.Stdio }
+{
+    let tokens: std.sync.Shared<std.sync.Mutex<Tokens>> = no_tokens()
+    let asking: std.sync.Shared<std.sync.Semaphore> = one_at_a_time()
+
+    fn access(refused: Option<str>) -> Access fails { CatalogError } {
+        // A site started without keys: everything but the search works.
+        if client_id.is_empty() || client_secret.is_empty() { fail .Unavailable }
+        if usable(tokens, refused) is .Some(token) { return Access { client_id: client_id.clone(), token } }
+        asking.with { gate => gate.acquire(1) }
+        defer asking.with { gate => gate.release(1) }
+        // Another search may have renewed it in the meantime.
+        if usable(tokens, refused) is .Some(token) { return Access { client_id: client_id.clone(), token } }
+        let token = renew(tokens, refused, client_id, client_secret)?
+        Access { client_id: client_id.clone(), token }
+    }
+}
+
+priv fn no_tokens() -> std.sync.Shared<std.sync.Mutex<Tokens>> { std.sync.Shared.new_mutex(Tokens {}) }
+
+priv fn one_at_a_time() -> std.sync.Shared<std.sync.Semaphore> { std.sync.Shared.new(std.sync.Semaphore.new(1)) }
+
+/// The current token, unless it was refused or is due for renewal.
+priv fn usable(tokens: std.sync.Shared<std.sync.Mutex<Tokens>>, refused: Option<str>) -> Option<str>
+    needs { std.sys.Clock }
+{
+    let now = std.sys.Clock.now()
+    tokens.with_mutex { t =>
+        if t.current == refused || (now >= t.renew_at && now >= t.ask_after) { Option<str>.None } else { t.current.clone() }
+    }
+}
+
+priv fn renew(
+    tokens: std.sync.Shared<std.sync.Mutex<Tokens>>, refused: Option<str>, client_id: str, client_secret: str,
+) -> str needs { http.Client, std.sys.Clock, std.sys.Stdio } fails { CatalogError } {
+    let now = std.sys.Clock.now()
+    if (tokens.with_mutex { t => now < t.ask_after }) { fail .Unavailable }
+    let answer: Option<TokenReply> = try ask_twitch(client_id, client_secret)
+    let .Some(reply) = answer else {
+        let old = tokens.with_mutex { mut t =>
+            t.ask_after = now + AFTER_FAILURE
+            t.current.clone()
+        }
+        // One that is only due for renewal still works.
+        if old != refused && old is .Some(token) { return token }
+        fail .Unavailable
+    }
+    let life = std.num.min(reply.expires_in, LONGEST_LIFE) * SECOND
+    let token = reply.access_token.clone()
+    tokens.with_mutex { mut t =>
+        t = Tokens { current: .Some(token.clone()), renew_at: now + life / 10 * 9, ask_after: now + AFTER_SUCCESS }
+    }
+    reply.access_token
+}
+
+@derive(std.Json)
+priv struct TokenReply {
+    access_token: str
+    /// In seconds.
+    expires_in: u64
+}
+
+priv fn ask_twitch(client_id: str, client_secret: str) -> TokenReply
+    needs { http.Client, std.sys.Stdio }
+    fails { CatalogError }
+{
+    let form = ""
+    std.url.push_query(mut form, "client_id", client_id)
+    std.url.push_query(mut form, "client_secret", client_secret)
+    std.url.push_query(mut form, "grant_type", "client_credentials")
+    try {
+        let request = http.ClientRequest.post("https://id.twitch.tv/oauth2/token")
+            .with_text_body(form)
+            .with_header("Content-Type", "application/x-www-form-urlencoded")?
+            .with_timeout(http.ClientTimeout { total_ms: 4_000 })
+        http.Client.execute(request)?.filter_status_ok()?.json<TokenReply>()?
+    } catch {
+        http.ClientError.Request { kind, .. } => {
+            std.sys.Stdio.eprintln("twitch: $kind")
+            fail .Unavailable
+        }
+        http.ClientError.Response { status, .. } => {
+            std.sys.Stdio.eprintln("twitch: status $status")
+            fail .Unavailable
+        }
+        _ => fail .Unavailable
+    }
+}

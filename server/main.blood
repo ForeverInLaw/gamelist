@@ -33,10 +33,13 @@ priv fn serve()
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.tasks.PoolTasks } {
+    provide { http.Client.Host } {
+        let client_id = std.sys.Env.var("TWITCH_CLIENT_ID") ?? ""
+        let client_secret = std.sys.Env.var("TWITCH_CLIENT_SECRET") ?? ""
         try {
             provide {
                 http.SseHub.None, http.Ticker.None, http.PipeLane.None,
+                Twitch.App(move client_id, move client_secret), Catalog.Igdb,
                 SiteWorker(WEB_ROOT.clone()), Site(WEB_ROOT.clone()),
             } {
                 serve()?

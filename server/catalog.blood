@@ -1,0 +1,30 @@
+/// Where games come from. Nothing here names the source, so it can change.
+namespace server
+
+/// What the browser gets about a game, under the names client/game.blood reads.
+@derive(std.Json, Eq, Show)
+pub struct Game {
+    pub id: u64
+    pub name: str
+    /// Of the first release, on any platform.
+    pub year: Option<u32>
+    pub platforms: Vec<str>
+    pub genres: Vec<str>
+    /// The address of the image.
+    pub cover: Option<str>
+}
+
+@derive(Copy, Eq, Show)
+pub enum CatalogError {
+    /// No answer, or none that makes sense.
+    Unavailable
+    /// The source takes no more requests for the moment.
+    Busy
+}
+
+pub shareable service Catalog {
+    /// The games whose title holds every word of `text`, the likeliest first.
+    fn search(text: str) -> Vec<Game> fails { CatalogError }
+    /// The games with these ids, up to 500 of them, in no particular order. Unknown ids are left out.
+    fn games(ids: Vec<u64>) -> Vec<Game> fails { CatalogError }
+}
