@@ -2,6 +2,7 @@
 import { Idiomorph } from "./vendor/idiomorph-0.8.0/idiomorph.esm.js";
 import { loadModule, startClient } from "./client.js";
 import { runCommand } from "./commands.js";
+import { dragIn, isHeld } from "./drag.js";
 import { onDocumentChange, readDocument, takeChange } from "./storage.js";
 
 const root = document.getElementById("app");
@@ -14,6 +15,8 @@ let unsent;
 let timer;
 // The form whose fields must not be updated now.
 let kept;
+// The page as it should be by now, if a tile being dragged keeps it from changing.
+let waiting;
 
 const message = (event) => ({ event, context: { newId: crypto.randomUUID(), now: Date.now() } });
 
@@ -24,6 +27,13 @@ function open(afterCrash) {
 }
 
 function apply({ html, commands }) {
+  if (isHeld()) waiting = html;
+  else render(html);
+  commands.map(runCommand).filter(Boolean).forEach(deliver);
+}
+
+function render(html) {
+  waiting = undefined;
   // Elements keep their identity by `id`.
   Idiomorph.morph(root, html, {
     morphStyle: "innerHTML",
@@ -38,7 +48,15 @@ function apply({ html, commands }) {
       beforeNodeMorphed: (element, next) => !element.isEqualNode(next),
     },
   });
-  commands.map(runCommand).filter(Boolean).forEach(deliver);
+  dragIn(root.querySelector("[data-drop]"), release);
+}
+
+/** A tile was let go; `drop` is the event if it is in another place now. */
+function release(drop) {
+  guard(() => {
+    if (drop) dispatch(drop);
+    else if (waiting !== undefined) render(waiting);
+  });
 }
 
 /**
@@ -109,6 +127,17 @@ root.addEventListener("submit", (submit) => {
   // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
   submit.submitter?.closest("[popover]")?.hidePopover();
   guard(() => dispatch(eventOf(submit.target, submit.submitter)));
+});
+
+// While the button of a popover has the focus, a key named in `aria-keyshortcuts` presses that choice.
+root.addEventListener("keydown", (key) => {
+  if (key.altKey || key.ctrlKey || key.metaKey || key.shiftKey) return;
+  const choices = key.target.popoverTargetElement ?? key.target.closest("[popover]");
+  const choice = [...choices?.querySelectorAll("[aria-keyshortcuts]") ?? []]
+    .find((button) => button.getAttribute("aria-keyshortcuts").split(" ").includes(key.key));
+  if (!choice) return;
+  key.preventDefault();
+  choice.click();
 });
 
 // A form that is also marked `data-autosend` needs no button. It goes in a pause of typing, on leaving a
