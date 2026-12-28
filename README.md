@@ -34,9 +34,9 @@ After a change to `deps` in a `package.blood`, run `blood pkg lock` in the toolc
 
 An event goes into the client; the whole page as HTML and a list of commands come out. The browser side only sends events, inserts the HTML and carries out the commands.
 
-- `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `document.blood` is what gets saved, `view.blood` is the page, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
+- `client/`: state, rules and HTML. `app.blood` is the entry, `event.blood` and `command.blood` are the contract with the browser, `game.blood` and `library.blood` are the data, `document.blood` is how it is saved, `manual.blood` is a game typed in by hand, `view.blood` is the page and `*_view.blood` its parts, `strings.blood` holds every text, `wasm.blood` is the thin export layer.
 - `web/`: the page shell. `app.js` moves events and HTML, `commands.js` carries out commands, `client.js` calls the module. [Idiomorph](https://github.com/bigskysoftware/idiomorph) updates the page and keeps elements that have an `id`.
 - `server/`: serves `web/` and sets the security headers.
 - `e2e/`: the browser scenario.
 
-To add a user action, add a variant to `Event`, handle it in `App.step`, and mark a form in the view with `data-event="variantName"`. The form's fields become the event's fields.
+To add a user action, add a variant to `Event`, handle it in `App.step`, and mark a form in the view with `data-event="variantName"`. The form's fields become the event's fields, and so does the button that sent it if it has a `name`.
