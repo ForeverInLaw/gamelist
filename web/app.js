@@ -131,9 +131,10 @@ root.addEventListener("change", sendUnsent);
 addEventListener("pagehide", sendUnsent);
 document.addEventListener("visibilitychange", () => document.hidden && sendUnsent());
 
-// A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble.
+// A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble, and it
+// comes a little later: by then the dialog may be open again.
 root.addEventListener("close", ({ target }) => {
-  if (target.dataset.event) guard(() => dispatch({ type: target.dataset.event }));
+  if (target.dataset.event && !target.open) guard(() => dispatch({ type: target.dataset.event }));
 }, true);
 
 // A press outside a dialog closes it. Both ends of the press count: selecting text may end outside.
