@@ -9,6 +9,12 @@ const root = document.getElementById("app");
 let module;
 let send;
 
+// The form that was filled in since it was last sent, if it sends itself.
+let unsent;
+let timer;
+// The form whose fields must not be updated now.
+let kept;
+
 const message = (event) => ({ event, context: { newId: crypto.randomUUID(), now: Date.now() } });
 
 /** Starts a client from the saved document. */
@@ -22,8 +28,12 @@ function apply({ html, commands }) {
   Idiomorph.morph(root, html, {
     morphStyle: "innerHTML",
     callbacks: {
-      // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
-      beforeAttributeUpdated: (name, _element, change) => !(name === "value" && change === "remove"),
+      beforeAttributeUpdated: (name, element, change) => {
+        if (kept && element.form === kept) return false;
+        // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
+        // Whether a dialog is `open` is the browser's business.
+        return !(change === "remove" && (name === "value" || name === "open"));
+      },
       // Most of the page stays the same. Skipping those parts whole keeps a large library quick.
       beforeNodeMorphed: (element, next) => !element.isEqualNode(next),
     },
@@ -36,12 +46,37 @@ function apply({ html, commands }) {
  * then each hears of the other's document, and the client saves the two together.
  */
 function dispatch(event) {
-  catchUp();
+  settle();
   deliver(event);
 }
 
-/** Sends an event that did not start on the page. */
-const report = (event) => guard(() => dispatch(event));
+/**
+ * Tells the client all it does not know yet. What another tab saved goes first, so that nothing is saved
+ * over it; until the form follows, only its fields have what the visitor did.
+ */
+function settle() {
+  const form = unsent;
+  unsent = undefined;
+  clearTimeout(timer);
+  keeping(form, catchUp);
+  if (form) deliver(eventOf(form));
+}
+
+function keeping(form, work) {
+  kept = form;
+  try {
+    work();
+  } finally {
+    kept = undefined;
+  }
+}
+
+/** Delivers an answer that took its time. What is being typed meanwhile waits for its own pause. */
+const report = (event) => guard(() => keeping(unsent, () => deliver(event)));
+
+function sendUnsent() {
+  if (unsent) guard(settle);
+}
 
 function catchUp() {
   const change = takeChange();
@@ -72,28 +107,41 @@ function guard(work) {
   }
 }
 
-const TYPING_PAUSE = 250;
-let typing;
-const isLive = (form) => form?.hasAttribute("data-live");
-
-const sendForm = (form, button) =>
-  dispatch({ type: form.dataset.event, ...Object.fromEntries(new FormData(form, button)) });
+const eventOf = (form, submitter) => ({ type: form.dataset.event, ...Object.fromEntries(new FormData(form, submitter)) });
 
 // A form marked `data-event="name"` sends that event with its fields.
 root.addEventListener("submit", (submit) => {
   if (!submit.target.dataset.event) return;
   submit.preventDefault();
-  if (isLive(submit.target)) clearTimeout(typing);
   // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
   submit.submitter?.closest("[popover]")?.hidePopover();
-  guard(() => sendForm(submit.target, submit.submitter));
+  guard(() => dispatch(eventOf(submit.target, submit.submitter)));
 });
 
-// One marked `data-live` also sends it after a pause in typing.
-root.addEventListener("input", ({ target: { form } }) => {
-  if (!isLive(form)) return;
-  clearTimeout(typing);
-  typing = setTimeout(() => guard(() => sendForm(form)), TYPING_PAUSE);
+// A form that is also marked `data-autosend` needs no button. It goes in a pause of typing, on leaving a
+// field, before any other event, and when the page is left.
+const PAUSE = 300;
+root.addEventListener("input", ({ target }) => {
+  if (!target.form?.matches("[data-autosend]")) return;
+  unsent = target.form;
+  clearTimeout(timer);
+  timer = setTimeout(sendUnsent, PAUSE);
+});
+root.addEventListener("change", sendUnsent);
+addEventListener("pagehide", sendUnsent);
+document.addEventListener("visibilitychange", () => document.hidden && sendUnsent());
+
+// A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble.
+root.addEventListener("close", ({ target }) => {
+  if (target.dataset.event) guard(() => dispatch({ type: target.dataset.event }));
+}, true);
+
+// A press outside a dialog closes it. Both ends of the press count: selecting text may end outside.
+// The second press of a double click does not: the first one may have opened the dialog.
+let pressed;
+root.addEventListener("pointerdown", ({ target }) => { pressed = target; });
+root.addEventListener("click", ({ target, detail }) => {
+  if (target instanceof HTMLDialogElement && target === pressed && detail === 1) target.close();
 });
 
 // `error` does not bubble, but it can be captured on the way down.
@@ -106,5 +154,5 @@ guard(() => {
   if (loading instanceof Error) throw loading;
   module = loading;
   open(false);
-  onDocumentChange(() => guard(catchUp));
+  onDocumentChange(() => guard(settle));
 });

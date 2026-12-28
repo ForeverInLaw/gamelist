@@ -1,0 +1,15 @@
+/// How much the visitor liked a game: a whole number from 1 to 10, or no rating.
+namespace client
+
+const TOP_RATING: u8 = 10
+
+@derive(Copy, Eq, Show)
+pub struct NotARating {}
+
+/// Reads the value of a choice in the card; the empty one is no rating.
+pub fn read_rating(text: str) -> Option<u8> fails { NotARating } {
+    if text.is_empty() { return .None }
+    let rating = std.num.parse_u64(text) ?? 0
+    if rating < 1 || rating > TOP_RATING.to_u64() { fail NotARating {} }
+    .Some(rating.to_u8())
+}

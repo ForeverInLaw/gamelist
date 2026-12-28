@@ -59,6 +59,7 @@ test "documents of older versions open with nothing lost and are saved as curren
         (r#"{"schema":2,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"],"cover":"https://img.example/h.jpg"},"added_at":5}]}"#, "2020 · PC"),
         ("{\"schema\":3,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5,\"status\":\"playing\"}]}", "data-status=\"playing\""),
         (r#"{"schema":4,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"]},"added_at":5,"status":"on_hold"}],"changed":{"a1":7,"a0":6}}"#, "data-status=\"on_hold\""),
+        (r#"{"schema":5,"entries":[{"id":"a1","game":{"name":"Hades","year":2020},"added_at":5,"status":"completed","rating":9,"note":"n"}],"changed":{"a1":7}}"#, "class=\"rating\""),
     ]
     for (old, details) in cases {
         let app = App.new()

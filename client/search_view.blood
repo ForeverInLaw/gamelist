@@ -7,7 +7,7 @@ const SEARCH_FIELD: str = "search-field"
 pub fn search_section(search: Search, library: Library, failed_covers: Vec<str>) -> html.Html {
     html"""
         <search id="search">
-            <form id="$SEARCH_FORM" data-event="search" data-live>
+            <form id="$SEARCH_FORM" data-event="search" data-autosend>
                 <label for="$SEARCH_FIELD">$SEARCH</label>
                 <input id="$SEARCH_FIELD" type="search" name="text" autocomplete="off" maxlength="100">
             </form>

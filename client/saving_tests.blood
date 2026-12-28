@@ -28,3 +28,20 @@ test "a refused save can be tried again, and the focus does not get lost with th
     assert !done.html.contains("retrySave")
     assert done.commands == [.Focus { id: "app" }]
 }
+
+test "while a card covers the page, a refused save is shown in the card" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = open_card(mut app, "a1")?
+    let refused = send(mut app, .SaveFailed)
+    assert card_in(refused.html).contains("data-event=\"retrySave\"")
+    assert !refused.html.replace(card_in(refused.html), "").contains("retrySave")
+
+    let _ = send(mut app, .RetrySave)
+    let done = send(mut app, .Saved)
+    assert !done.html.contains("retrySave")
+    assert done.commands == [.Focus { id: "card-close" }]
+
+    let _ = send(mut app, .SaveFailed)
+    assert send(mut app, .CloseCard).html.contains("data-event=\"retrySave\"")
+}

@@ -10,6 +10,7 @@ const commands = {
   },
   fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
+  showModal: ({ id }) => document.getElementById(id)?.showModal(),
   focus: ({ id }) => document.getElementById(id)?.focus(),
 };
 

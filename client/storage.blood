@@ -50,7 +50,8 @@ fn App.save_done(mut app: App) -> Vec<Command> {
     let retried = app.saving == .Retrying
     app.saving = .Fine
     // The button that had the focus goes away with the warning.
-    if retried { [.Focus { id: PAGE }] } else { [] }
+    if !retried { return [] }
+    [.Focus { id: if app.card is .None { PAGE } else { CARD_CLOSE } }]
 }
 
 fn App.save_refused(mut app: App) -> Vec<Command> {

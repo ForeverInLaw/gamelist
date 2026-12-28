@@ -33,8 +33,15 @@ pub enum Event {
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     ShowAll
     ShowStatus { status: Status }
+    OpenCard { id: str }
+    /// The card was closed, by the visitor or by the browser.
+    CloseCard
     RemoveGame { id: str }
     SetStatus { id: str, status: Status }
+    /// From 1 to 10, or empty to take the rating back.
+    Rate { id: str, rating: str }
+    /// The whole text, sent in the pauses of typing.
+    WriteNote { id: str, note: str }
     /// Take back the last removal.
     UndoRemove
     /// An image could not be loaded; `url` is its `src` as the page has it.

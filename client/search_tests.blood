@@ -45,7 +45,7 @@ test "typed text is searched for, and the games found show what tells them apart
         assert first.contains(detail)
     }
     let second = result_of(reply, 673)?
-    for detail in ["1993 · DOS", "<div class=\"cover\" aria-hidden=\"true\">Doom</div>"] { assert second.contains(detail) }
+    for detail in ["1993 · DOS", "<span class=\"cover\" aria-hidden=\"true\">Doom</span>"] { assert second.contains(detail) }
     assert reply.html.find("found-7351")? < reply.html.find("found-673")?
     assert announced(reply)? == "2 games found"
     assert reply.commands.is_empty()
@@ -62,6 +62,13 @@ test "one click adds a found game as wanted, with everything known about it" {
     }
     assert reply.html.contains("Added Doom")
     assert next_visit(document).contains("entry-catalog-7351")
+}
+
+test "the card of a game from the catalog names its genres" {
+    let app = found(r#"{"id":7,"name":"Hades","genres":["Role-playing (RPG)","Indie"]}"#)
+    let _ = send(mut app, .AddFoundGame { id: "7" })
+    let card = card_in(open_card(mut app, "catalog-7")?.html)
+    assert card.contains("<dt>Genres</dt><dd>Role-playing (RPG), Indie</dd>")
 }
 
 test "a game from the library is marked in the results and is not added twice" {

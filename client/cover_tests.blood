@@ -1,6 +1,6 @@
 namespace client
 
-const PLACEHOLDER: str = "<div class=\"cover\" aria-hidden=\"true\">Hades</div>"
+const PLACEHOLDER: str = "<span class=\"cover\" aria-hidden=\"true\">Hades</span>"
 
 test "a game without a cover shows its name in the place of one" {
     let app = opened(.None)
