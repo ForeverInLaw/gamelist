@@ -5,6 +5,13 @@ namespace client
 const TITLE: str = "gamelist"
 const RECOVERED: str = "Something went wrong and the last change was lost. Your list is back as it was last saved."
 const UNREADABLE: str = "Your saved list could not be read. It has been left untouched in this browser."
+const NEWER_VERSION: str = "Your list was saved by a newer version of this site. It has been left untouched. Reload the page to open it."
+const DOWNLOAD_STORED: str = "Download the saved data"
+const DOWNLOAD_LIST: str = "Download the list from this page"
+const STORED_FILE: str = "gamelist-saved.json"
+const LIST_FILE: str = "gamelist.json"
+const SAVE_REFUSED: str = "This browser refused to save your latest changes. They are only on this page for now, and closing it loses them. Removing games frees up space."
+const RETRY_SAVE: str = "Try again"
 
 // The manual form
 const GAME_NAME: str = "Game name"

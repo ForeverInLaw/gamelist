@@ -1,0 +1,73 @@
+/// Keeping the list in the browser: what to do about each answer from its storage.
+namespace client
+
+/// How the last save went.
+@derive(Copy, Eq, Show)
+pub enum Saving {
+    /// Nothing is known to be missing from the browser.
+    Fine
+    /// The browser refused, so the changes are only on this page.
+    Refused
+    /// It refused, and the visitor asked for another try.
+    Retrying
+}
+
+/// A saved document this page must not touch.
+@derive(Eq, Show)
+pub struct Blocked {
+    pub text: str
+    pub reason: Unreadable
+}
+
+/// The only way to save.
+fn App.save(app: App) -> Vec<Command> {
+    if app.blocked is .Some(_) { return [] }
+    [.Save { document: write_document(app.replica) }]
+}
+
+/// Takes in what the browser has saved now. Saves only what the document lacks, so two tabs that
+/// hear of each other's saves come to rest.
+fn App.absorb(mut app: App, stored: Option<str>) -> Vec<Command> {
+    app.blocked = .None
+    let read = ReadDocument { replica: Replica {}, upgraded: false }
+    if stored is .Some(text) {
+        match try read_document(text) {
+            .Ok(document) => read = document
+            .Err(reason) => {
+                app.blocked = .Some(Blocked { text: text.clone(), reason })
+                return []
+            }
+        }
+    }
+    app.replica = merge(app.replica, read.replica)
+    app.library = app.replica.library.clone()
+    if read.upgraded || app.replica != read.replica { return app.save() }
+    app.saving = .Fine
+    []
+}
+
+fn App.save_done(mut app: App) -> Vec<Command> {
+    let retried = app.saving == .Retrying
+    app.saving = .Fine
+    // The button that had the focus goes away with the warning.
+    if retried { [.Focus { id: PAGE }] } else { [] }
+}
+
+fn App.save_refused(mut app: App) -> Vec<Command> {
+    app.saving = .Refused
+    []
+}
+
+fn App.retry_save(mut app: App) -> Vec<Command> {
+    app.saving = .Retrying
+    app.save()
+}
+
+fn App.download_stored(app: App) -> Vec<Command> {
+    let .Some(blocked) = app.blocked.clone() else { return [] }
+    [.Download { name: STORED_FILE, text: blocked.text }]
+}
+
+fn App.download_list(app: App) -> Vec<Command> {
+    [.Download { name: LIST_FILE, text: write_document(app.replica) }]
+}

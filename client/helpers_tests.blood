@@ -12,12 +12,20 @@ fn opened(move stored: Option<str>) -> App {
     app
 }
 
+/// The page that a saved document opens to.
+fn next_visit(document: str) -> str {
+    let app = App.new()
+    send(mut app, .Opened { stored: .Some(document.clone()) }).html
+}
+
 fn add(mut app: App, id: str, name: str, year: str = "", platform: str = "", cover: str = "") -> Reply {
     let event = Event.AddManualGame {
         name: name.clone(), year: year.clone(), platform: platform.clone(), cover: cover.clone(),
     }
     send(mut app, event, id)
 }
+
+fn is_saving(reply: Reply) -> bool { (try saved_document(reply)) is .Ok(_) }
 
 fn saved_document(reply: Reply) -> str fails { std.NotFound } {
     for command in reply.commands {

@@ -1,0 +1,29 @@
+/// What the page says when the list is not safely kept.
+namespace client
+
+/// Empty as long as saving works.
+pub fn save_warning(saving: Saving) -> html.Html {
+    if saving == .Fine { return html.Html.empty() }
+    html"""
+        <div id="unsaved">
+            ${alert(SAVE_REFUSED)}
+            <form data-event="retrySave"><button>$RETRY_SAVE</button></form>
+        </div>
+        """
+}
+
+/// In place of the editor: anything changed here could not be saved.
+pub fn blocked_page(blocked: Blocked, library: Library) -> html.Html {
+    let text = if blocked.reason == .Newer { NEWER_VERSION } else { UNREADABLE }
+    let own_list = html.Html.empty()
+    if !library.entries.is_empty() {
+        own_list = html"""
+            <form data-event="downloadList"><button>$DOWNLOAD_LIST</button></form>
+            """
+    }
+    html"""
+        ${alert(text)}
+        <form data-event="downloadStored"><button>$DOWNLOAD_STORED</button></form>
+        $own_list
+        """
+}

@@ -1,0 +1,53 @@
+/// One copy of the list, kept so that any two copies can be merged: each game goes by its later change.
+namespace client
+
+@derive(Eq, Show)
+pub struct Replica {
+    pub library: Library = Library {}
+    /// When each game was last changed, in milliseconds since 1970, by entry id. An id with no entry
+    /// is a removed game; without it the other copy would bring the game back.
+    pub changed: std.Map<str, u64> = std.Map.new<str, u64>()
+}
+
+/// Entries whose time is not known count as the oldest.
+pub fn Replica.new(move library: Library, move changed: std.Map<str, u64>) -> Replica {
+    for entry in library.entries {
+        if !changed.contains(entry.id) { changed.insert(entry.id.clone(), 0) }
+    }
+    Replica { library, changed }
+}
+
+/// Takes the library as it is now and marks every game that differs from before.
+pub fn Replica.record(mut replica: Replica, library: Library, now: u64) {
+    let before: std.Map<str, Entry> = std.Map.new<str, Entry>()
+    for entry in replica.library.entries { before.insert(entry.id.clone(), entry.clone()) }
+    for entry in library.entries {
+        if before.remove(entry.id) != .Some(entry.clone()) { replica.mark(entry.id, now) }
+    }
+    for id in before.keys() { replica.mark(id, now) }
+    replica.library = library.clone()
+}
+
+/// A change always counts as later than the one it was made on, whatever the clock says.
+priv fn Replica.mark(mut replica: Replica, id: str, now: u64) {
+    let last = replica.changed.get_cloned(id) ?? 0
+    replica.changed.insert(id.clone(), std.num.max(now, last + 1))
+}
+
+/// `theirs` with every game that changed later in `mine`. A tie and the order go to `theirs`, so the
+/// result equals `theirs` when `mine` has nothing to add.
+pub fn merge(mine: Replica, theirs: Replica) -> Replica {
+    let merged = theirs.clone()
+    for (id, at) in mine.changed.entries() {
+        let known = theirs.changed.get_cloned(id)
+        if known is .None || at > (known ?? 0) {
+            if mine.library.index_of(id) is .Some(i) {
+                merged.library.put(mine.library.entries[i].clone())
+            } else {
+                let _ = merged.library.remove(id)
+            }
+            merged.changed.insert(id.clone(), at)
+        }
+    }
+    merged
+}

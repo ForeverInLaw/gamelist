@@ -27,13 +27,27 @@ pub fn Library.add(mut library: Library, move entry: Entry) {
     library.entries.push(entry)
 }
 
+pub fn Library.index_of(library: Library, id: str) -> Option<u64> { library.entries.find_index { e => e.id == id } }
+
+/// Replaces the entry with the same id, or puts a new one among those added at that time.
+pub fn Library.put(mut library: Library, move entry: Entry) {
+    if library.index_of(entry.id) is .Some(at) {
+        library.entries[at] = entry
+        return
+    }
+    let at = library.entries.find_index { e => e.added_at > entry.added_at } ?? library.entries.len()
+    library.entries.insert(at, entry) ?? ()
+}
+
 pub fn Library.remove(mut library: Library, id: str) -> Option<Removed> {
-    let .Some(at) = library.entries.find_index { e => e.id == id } else { return .None }
+    let .Some(at) = library.index_of(id) else { return .None }
     let .Some(entry) = library.entries.try_remove(at) else { return .None }
     .Some(Removed { entry, at })
 }
 
+/// Does nothing if the game is back already, which another tab can bring about.
 pub fn Library.restore(mut library: Library, move removed: Removed) {
+    if library.index_of(removed.entry.id) is .Some(_) { return }
     let at = std.num.min(removed.at, library.entries.len())
     library.entries.insert(at, removed.entry) ?? ()
 }

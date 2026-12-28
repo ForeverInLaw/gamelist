@@ -9,6 +9,17 @@ pub enum Event {
     /// The page has loaded; `stored` is the saved document, if there is one. `after_crash` means the
     /// module stopped mid-event and the browser started it again.
     Opened { stored: Option<str>, after_crash: bool = false }
+    /// Another tab has changed the saved document, or it was wiped.
+    Stored { document: Option<str> }
+    /// The last `Save` was carried out.
+    Saved
+    /// The browser refused the last `Save`: no space, or no permission.
+    SaveFailed
+    RetrySave
+    /// Take out the saved document that could not be read, as it is.
+    DownloadStored
+    /// Take out the list on the page.
+    DownloadList
     /// The fields as they were typed.
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     RemoveGame { id: str }

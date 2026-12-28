@@ -4,12 +4,13 @@ namespace client
 /// Raise it with every change to what is saved: a page from before the change then refuses the
 /// document instead of dropping what it does not know. A field added with a default needs no
 /// upgrade step, because older documents read as that default.
-const SCHEMA: u32 = 2
+const SCHEMA: u32 = 3
 
 @derive(std.Json, Eq, Show)
 priv struct Document {
     schema: u32
     entries: Vec<Entry>
+    changed: std.Map<str, u64> = std.Map.new<str, u64>()
 }
 
 /// Read first, to learn how to read the rest.
@@ -30,28 +31,48 @@ priv struct DocumentV1 {
     entries: Vec<EntryV1>
 }
 
-/// The text is damaged, or a newer version of the site wrote it.
+/// Why a document cannot be used.
 @derive(Copy, Eq, Show)
-pub struct Unreadable {}
-
-pub fn write_document(library: Library) -> str {
-    std.json.encode(Document { schema: SCHEMA, entries: library.entries.clone() })
+pub enum Unreadable {
+    Damaged
+    /// Saved by a version of the site that this page does not know yet.
+    Newer
 }
 
-pub fn read_document(text: str) -> Library fails { Unreadable } {
-    let entries = read_entries(text) catch {
-        std.json.Bad { .. } => fail Unreadable {}
-        Unreadable {} => fail Unreadable {}
+pub fn write_document(replica: Replica) -> str {
+    std.json.encode(Document {
+        schema: SCHEMA, entries: replica.library.entries.clone(), changed: replica.changed.clone(),
+    })
+}
+
+@derive(Eq, Show)
+pub struct ReadDocument {
+    pub replica: Replica
+    /// It had an older schema, so what is written now would differ.
+    pub upgraded: bool
+}
+
+/// Reads a document of this or any older schema.
+pub fn read_document(text: str) -> ReadDocument fails { Unreadable } {
+    let document = decode(text) catch {
+        std.json.Bad { .. } => fail .Damaged
+        Unreadable.Damaged => fail .Damaged
+        Unreadable.Newer => fail .Newer
     }
-    Library { entries }
+    let replica = Replica.new(Library { entries: document.entries }, document.changed)
+    ReadDocument { replica, upgraded: document.schema < SCHEMA }
 }
 
-priv fn read_entries(text: str) -> Vec<Entry> fails { std.json.Bad, Unreadable } {
+priv fn decode(text: str) -> Document fails { std.json.Bad, Unreadable } {
     let schema = std.json.decode<Header>(text)?.schema
     if schema == 1 {
         let old = std.json.decode<DocumentV1>(text)?
-        return [Entry { id: e.id.clone(), game: Game { name: e.name.clone() }, added_at: 0 } for e in old.entries]
+        return Document {
+            schema
+            entries: [Entry { id: e.id.clone(), game: Game { name: e.name.clone() }, added_at: 0 } for e in old.entries]
+        }
     }
-    if schema < 1 || schema > SCHEMA { fail Unreadable {} }
-    std.json.decode<Document>(text)?.entries
+    if schema < 1 { fail Unreadable.Damaged }
+    if schema > SCHEMA { fail Unreadable.Newer }
+    std.json.decode<Document>(text)?
 }
