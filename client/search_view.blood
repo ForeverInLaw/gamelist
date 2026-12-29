@@ -52,8 +52,8 @@ priv fn Outcome.text(outcome: Outcome) -> str {
     match outcome {
         .Blank => ""
         .Found { games } => found_notice(games.len())
-        .Busy => SEARCH_BUSY
-        .Unavailable => SEARCH_UNAVAILABLE
+        .Failed(.Busy) => SEARCH_BUSY
+        .Failed(.Unavailable) => SEARCH_UNAVAILABLE
     }
 }
 
@@ -78,7 +78,7 @@ priv fn results(search: Search, library: Library, list: Library, playlist: Optio
         .Found { .. } => empty(search.outcome.text(), "", html"""
             <div>${name_by_hand_form(html.Attrs.new().set("class", "main-button"))}</div>
             """)
-        .Busy | .Unavailable => empty(search.outcome.text(), "", html"""
+        .Failed(_) => empty(search.outcome.text(), "", html"""
             <div>
                 <button id="search-again" class="main-button" form="$SEARCH_FORM">$TRY_AGAIN</button>
                 ${name_by_hand_form(html.Attrs.new())}

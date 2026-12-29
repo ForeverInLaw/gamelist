@@ -16,7 +16,13 @@ pub enum Outcome {
     Blank
     /// Empty when the catalog knows no such game.
     Found { games: Vec<Game> }
-    /// The server takes no more searches for the moment.
+    Failed(NoAnswer)
+}
+
+/// Why the catalog gave no games.
+@derive(Copy, Eq, Show)
+pub enum NoAnswer {
+    /// The server takes no more questions for the moment.
     Busy
     Unavailable
 }
@@ -43,8 +49,7 @@ fn App.close_search(mut app: App) -> Vec<Command> {
 fn App.search_for(mut app: App, typed: str, context: Context) -> Vec<Command> {
     let text = typed.trim()
     let repeated = text == app.search.text
-    let failed = app.search.outcome is .Busy || app.search.outcome is .Unavailable
-    if repeated && !failed { return [] }
+    if repeated && !(app.search.outcome is .Failed(_)) { return [] }
     if is_too_short(text) {
         app.search = Search { text }
         return []
@@ -69,24 +74,21 @@ priv fn is_too_short(text: str) -> bool {
 fn App.take_answer(mut app: App, request: str, status: u32, body: str) -> Vec<Command> {
     if app.search.waiting != .Some(request.clone()) { return [] }
     app.search.waiting = .None
-    app.search.outcome = read_answer(status, body)
+    app.search.outcome = match try read_answer(status, body) {
+        .Ok(games) => Outcome.Found { games: games.clone() }
+        .Err(reason) => Outcome.Failed(reason)
+    }
     []
 }
 
 /// What the server said about games. The body counts only with status 200.
-fn read_answer(status: u32, body: str) -> Outcome {
-    match status {
-        200 => read_games(body)
-        429 => .Busy
-        _ => .Unavailable
-    }
-}
-
-priv fn read_games(body: str) -> Outcome {
-    let games = std.json.decode<Vec<Game>>(body) catch { std.json.Bad { .. } => return .Unavailable }
+fn read_answer(status: u32, body: str) -> Vec<Game> fails { NoAnswer } {
+    if status == 429 { fail .Busy }
+    if status != 200 { fail .Unavailable }
+    let games = std.json.decode<Vec<Game>>(body) catch { std.json.Bad { .. } => fail NoAnswer.Unavailable }
     // Without an id a game could not be recognised in the library.
-    if games.find_index({ game => game.id is .None }) is .Some(_) { return .Unavailable }
-    .Found { games }
+    if games.find_index({ game => game.id is .None }) is .Some(_) { fail .Unavailable }
+    games
 }
 
 /// `id` is the one in the catalog.

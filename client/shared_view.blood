@@ -53,14 +53,14 @@ priv fn way_home(count: html.Html) -> html.Html {
 priv fn SharedList.summary(list: SharedList) -> str {
     if list.waiting is .Some(_) { return LOADING_SHARED }
     match list.failure {
-        .Busy => SHARED_BUSY
-        .Unavailable => SHARED_UNAVAILABLE
-        _ => gone_notice([game.status for game in list.games if game.found is .Gone].len())
+        .Some(.Busy) => SHARED_BUSY
+        .Some(.Unavailable) => SHARED_UNAVAILABLE
+        .None => gone_notice([game.status for game in list.games if game.found is .Gone].len())
     }
 }
 
-priv fn retry_form(failure: Outcome) -> html.Html {
-    if failure == .Blank { return html.Html.empty() }
+priv fn retry_form(failure: Option<NoAnswer>) -> html.Html {
+    if failure is .None { return html.Html.empty() }
     html"""
         <form data-event="retryShared"><button class="main-button">$TRY_AGAIN</button></form>
         """

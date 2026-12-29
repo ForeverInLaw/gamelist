@@ -14,8 +14,8 @@ pub struct SharedList {
     pub games: Vec<SharedGame>
     /// The question to the catalog that is still open.
     pub waiting: Option<str> = .None
-    /// `Busy` or `Unavailable` if the catalog did not answer the last one.
-    pub failure: Outcome = .Blank
+    /// Why the catalog did not answer the last one, if it did not.
+    pub failure: Option<NoAnswer> = .None
 }
 
 /// How many games to ask the server for at once; it takes no more than 100. One question follows the answer to the
@@ -65,7 +65,7 @@ fn App.ask_for_shared(mut app: App, context: Context) -> Vec<Command> {
     let ids = list.next_ids()
     if ids.is_empty() || list.waiting is .Some(_) { return [] }
     list.waiting = .Some(context.new_id.clone())
-    list.failure = .Blank
+    list.failure = .None
     app.shared = .Some(.Open(list))
     [.FetchGames { request: context.new_id.clone(), ids }]
 }
@@ -81,11 +81,11 @@ fn App.take_shared_answer(mut app: App, request: str, status: u32, body: str, co
     let .Some(.Open(list)) = app.shared.clone() else { return [] }
     if list.waiting != .Some(request.clone()) { return [] }
     list.waiting = .None
-    match read_answer(status, body) {
-        .Found { games } => list.settle(games)
-        failure => list.failure = failure
+    match try read_answer(status, body) {
+        .Ok(games) => list.settle(games)
+        .Err(reason) => list.failure = .Some(reason)
     }
-    let failed = list.failure != .Blank
+    let failed = list.failure is .Some(_)
     app.shared = .Some(.Open(list))
     if failed { [] } else { app.ask_for_shared(context) }
 }
