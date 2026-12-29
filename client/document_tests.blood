@@ -1,0 +1,85 @@
+namespace client
+
+const DAMAGED: str = "{\"schema\":1,\"entr"
+const NEWER: str = "{\"schema\":99,\"entries\":\"in a new way\"}"
+
+fn downloaded(mut app: App, move event: Event) -> str fails { std.NotFound } {
+    for command in send(mut app, event).commands {
+        if command is .Download { text, .. } { return text.clone() }
+    }
+    fail std.NotFound {}
+}
+
+test "a document that cannot be read is reported, kept, and can be downloaded as it is" {
+    for document in [DAMAGED, NEWER, "", "null", "{\"schema\":0,\"entries\":[]}"] {
+        let app = App.new()
+        let reply = send(mut app, .Opened { stored: .Some(document.clone()) })
+        assert reply.html.contains("role=\"alert\"")
+        assert !reply.html.contains("add-game")
+        assert !is_saving(reply)
+        assert !is_saving(add(mut app, "a1", "Hades"))
+        assert !is_saving(send(mut app, .RetrySave))
+        assert downloaded(mut app, .DownloadStored)? == document
+    }
+}
+
+test "a list from a newer version is told apart from a damaged one" {
+    assert next_visit(NEWER).contains("newer version")
+    assert !next_visit(DAMAGED).contains("newer version")
+}
+
+test "when the document becomes unreadable under an open page, its own list can be downloaded" {
+    for document in [DAMAGED, NEWER] {
+        let app = opened(.None)
+        assert !next_visit(document).contains("downloadList")
+        let _ = add(mut app, "a1", "Hades")
+        let reply = send(mut app, .Stored { document: .Some(document.clone()) })
+        assert reply.html.contains("role=\"alert\"")
+        assert reply.html.contains("data-event=\"downloadList\"")
+        assert !is_saving(reply)
+        assert !is_saving(add(mut app, "a2", "Celeste"))
+        assert tile_of(send(mut App.new(), .Opened { stored: .Some(downloaded(mut app, .DownloadList)?) }), "a2")?.contains("Celeste")
+    }
+}
+
+test "the page goes on when the document can be read again, with what was changed meanwhile" {
+    let app = opened(.None)
+    let good = saved_document(add(mut app, "a1", "Hades"))?
+    let _ = send(mut app, .Stored { document: .Some(DAMAGED) })
+    let _ = add(mut app, "a2", "Celeste")
+    let reply = send(mut app, .Stored { document: .Some(good) })
+    assert reply.html.contains("add-game")
+    assert !reply.html.contains("role=\"alert\"")
+    assert saved_document(reply)?.contains("Celeste")
+}
+
+test "documents of older versions open with nothing lost and are saved as current" {
+    let cases = [
+        ("{\"schema\":1,\"entries\":[{\"id\":\"a1\",\"name\":\"Hades\"}]}", ""),
+        (r#"{"schema":2,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"],"cover":"https://img.example/h.jpg"},"added_at":5}]}"#, "<span>2020</span>"),
+        ("{\"schema\":3,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5,\"status\":\"playing\"}]}", "data-status=\"playing\""),
+        (r#"{"schema":4,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"]},"added_at":5,"status":"on_hold"}],"changed":{"a1":7,"a0":6}}"#, "data-status=\"on_hold\""),
+        (r#"{"schema":5,"entries":[{"id":"a1","game":{"name":"Hades","year":2020},"added_at":5,"status":"completed","rating":9,"note":"n"}],"changed":{"a1":7}}"#, "class=\"rating\""),
+        (r#"{"schema":7,"entries":[{"id":"a1","game":{"name":"Hades"},"added_at":5}],"changed":{"a1":7},"order":{"choice":{"at":3,"sort":"manual"},"places":{"a1":{"at":5,"rank":-65536}}}}"#, "popovertarget=\"moves\""),
+    ]
+    for (old, details) in cases {
+        let app = App.new()
+        let reply = send(mut app, .Opened { stored: .Some(old.clone()) })
+        assert tile_of(reply, "a1")?.contains("Hades")
+        assert tile_of(reply, "a1")?.contains(details)
+        let current = saved_document(reply)?
+        assert next_visit(current) == reply.html
+        assert !is_saving(send(mut App.new(), .Opened { stored: .Some(current) }))
+    }
+}
+
+test "playlists that this site cannot have written do not stop it, and their text stays text" {
+    let wild = "{\"schema\":8,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"One\"},\"added_at\":5},{\"id\":\"a2\",\"game\":{\"name\":\"Two\"},\"added_at\":6}],\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":18446744073709551615,\"text\":\"<b>\"},\"games\":{\"a1\":{\"at\":18446744073709551615,\"added_at\":9},\"a2\":{\"at\":1,\"added_at\":9},\"gone\":{\"at\":1,\"added_at\":9}},\"order\":{\"choice\":{\"at\":1,\"sort\":\"manual\"},\"places\":{\"a1\":{\"at\":1,\"rank\":-9223372036854775808}}}}}}"
+    let app = opened(.Some(wild))
+    let reply = open_playlist(mut app, "p1")?
+    assert playlists(reply) == "[&lt;b&gt; 2]"
+    assert shown(reply) == "a2 a1"
+    assert shown(drop_game(mut app, "a1", "before", "a2")?) == "a1 a2"
+    assert playlists(rename(mut app, "p1", "Co-op")) == "[Co-op 2]"
+    assert playlists(choose(mut app, "a1", "p1", false)?) == "[Co-op 1]"
+}

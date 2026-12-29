@@ -1,0 +1,157 @@
+/// The library: a wall of covers, or an invitation when it is empty.
+namespace client
+
+/// `ways_in` is what else can fill an empty list.
+pub fn library_section(library: Library, filter: Filter, playlist: Option<Listed>, ways_in: html.Html, failed_covers: Vec<str>) -> html.Html {
+    if library.entries.is_empty() {
+        let (text, hint) = if playlist is .None { (EMPTY_LIBRARY, "$EMPTY_LIBRARY_HINT $KEPT_HERE") } else { (EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT.clone()) }
+        return empty(text, hint, html"""
+            <div>
+                <form data-event="startSearch"><button class="main-button">$SEARCH_HINT</button></form>
+                $ways_in
+            </div>
+            """)
+    }
+    let entries = library.shown(filter)
+    if entries.is_empty() && filter is .Only(status) {
+        return empty(if playlist is .None { empty_status(status) } else { empty_playlist_status(status) }, "", html.Html.empty())
+    }
+    let manual = library.order.choice.sort == .Manual
+    let crowd = density(entries.len())
+    let tiles = [tile(entry, playlist, failed_covers, manual, crowd) for entry in entries]
+    let list = html.Attrs.new().set("data-sort", library.order.choice.sort.key()).set("data-density", crowd.key())
+    if manual { list = list.set("data-drop", "dropGame") }
+    html"""
+        <ul id="library" data-wall aria-label="${list_name(playlist)}" $list>$tiles</ul>
+        ${tile_controls(playlist, manual)}
+        """
+}
+
+pub fn list_name(playlist: Option<Listed>) -> str { if playlist is .Some(open) { open.name.clone() } else { LIBRARY.clone() } }
+
+/// In place of covers, when there are none to show.
+pub fn empty(text: str, hint: str, actions: html.Html) -> html.Html {
+    slab(html"""
+        <p>$text</p>
+        """, hint, actions)
+}
+
+/// The same for something that has gone wrong with the whole page.
+pub fn failed(text: str, hint: str, actions: html.Html) -> html.Html { slab(alert(text), hint, actions) }
+
+priv fn slab(lead: html.Html, hint: str, actions: html.Html) -> html.Html {
+    html"""
+        <div class="empty" data-lamp>$lead<p>$hint</p>$actions</div>
+        """
+}
+
+/// The more games there are, the smaller the covers. A handful fills the screen.
+@derive(Copy, Eq, Show)
+priv enum Density {
+    Few
+    Some
+    Many
+    Crowd
+}
+
+priv fn density(count: u64) -> Density {
+    if count <= 4 { Density.Few } else if count <= 40 { Density.Some } else if count <= 150 { Density.Many } else { Density.Crowd }
+}
+
+priv fn Density.key(density: Density) -> str {
+    match density {
+        .Few => "few"
+        .Some => "some"
+        .Many => "many"
+        .Crowd => "crowd"
+    }
+}
+
+/// How large a game stands among the others: what is being played first, then the favourites.
+@derive(Copy, Eq, Show)
+priv enum Size {
+    Small
+    Medium
+    Large
+}
+
+priv fn size(entry: Entry) -> Size {
+    if entry.status == .Playing { return .Large }
+    if (entry.rating ?? 0) >= FAVOURITE { Size.Medium } else { Size.Small }
+}
+
+priv fn Size.key(size: Size) -> str {
+    match size {
+        .Small => "small"
+        .Medium => "medium"
+        .Large => "large"
+    }
+}
+
+/// About how wide web/styles/wall.css makes a cover, so that the browser fetches an image that is sharp there and no
+/// larger: `--unit` for a narrow and a wide page, times the size, with room to grow.
+priv fn cover_width(density: Density, size: Size) -> str {
+    let (narrow, wide): (u64, u64) = match density {
+        .Few => (38, 23)
+        .Some => (26, 11)
+        .Many => (26, 8)
+        .Crowd => (21, 7)
+    }
+    let tenths: u64 = match size {
+        .Small => 12
+        .Medium => 17
+        .Large => 23
+    }
+    "(max-width: 47.99em) ${std.num.min(narrow * tenths / 10, 95)}vw, ${wide * tenths / 10}vw"
+}
+
+priv const FAVOURITE: u8 = 9
+
+/// The id of the element that shows an entry.
+pub fn tile_id(entry_id: str) -> str { "entry-$entry_id" }
+
+/// The id of the button that opens the card of an entry.
+pub fn cover_button(entry_id: str) -> str { "cover-$entry_id" }
+
+/// The id of the button that removes an entry.
+pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
+
+priv fn tile(entry: Entry, playlist: Option<Listed>, failed_covers: Vec<str>, manual: bool, density: Density) -> html.Html {
+    let name = entry.game.name
+    let size = size(entry)
+    let largest: u32 = if density == .Few || density == .Some { 1081 } else { 528 }
+    let place = CoverPlace.Small { width: cover_width(density, size), largest }
+    html"""
+        <li id="${tile_id(entry.id)}" data-id="${entry.id}" data-status="${entry.status.key()}" data-size="${size.key()}">
+            <div data-cover>
+                <button id="${cover_button(entry.id)}" form="$OPEN_CARD" name="id" value="${entry.id}" aria-haspopup="dialog"
+                    aria-label="${open_label(name)}">${cover(entry.game, failed_covers, place)}</button>
+            </div>
+            <div class="tools">
+                <div class="caption"><h3>$name</h3>${details(entry.game)}</div>
+                ${rating_mark(entry.rating)}
+                ${status_control(entry)}
+                ${if manual { move_control(entry) } else { html.Html.empty() }}
+                <button id="${remove_button(entry.id)}" class="remove" form="$REMOVE_GAME" name="id" value="${entry.id}"
+                    aria-label="${if playlist is .Some(open) { take_out_label(name, open.name) } else { remove_label(name) }}">${if playlist is .Some(_) { REMOVE_FROM_PLAYLIST } else { REMOVE }}</button>
+            </div>
+        </li>
+        """
+}
+
+/// The year and the platforms, as far as they are known.
+pub fn details(game: Game) -> html.Html {
+    let known: Vec<html.Html> = []
+    if game.year is .Some(year) { known.push(detail("$year")) }
+    if !game.platforms.is_empty() { known.push(detail(std.text.join(game.platforms, ", "))) }
+    if known.is_empty() { return html.Html.empty() }
+    html"""
+        <p>$known</p>
+        """
+}
+
+priv fn detail(text: str) -> html.Html {
+    html"""
+        <span>$text</span> 
+        """
+}

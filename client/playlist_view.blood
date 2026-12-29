@@ -1,0 +1,101 @@
+/// The choice of lists, the actions on the open playlist, and the choice of playlists in the card.
+namespace client
+
+const NEW_PLAYLIST: str = "new-playlist"
+const CARD_PLAYLIST: str = "card-playlist"
+const RENAME_FIELD: str = "playlist-name"
+
+/// The library, each playlist with the number of its games, and the way to a new one.
+pub fn playlist_menu(library: Library, open: Option<str>, error: Option<str>) -> html.Html {
+    let items = [playlist_item(library, each, open == .Some(each.id.clone())) for each in library.listed()]
+    let button = html.Attrs.new().aria("pressed", "${open is .None}")
+    html"""
+        <nav id="lists" class="menu" popover aria-label="$PLAYLISTS">
+            <ul>
+                <li><form data-event="showLibrary"><button id="show-library" $button>$LIBRARY ${number("count-library", library.entries.len())}</button></form></li>
+                $items
+            </ul>
+            ${new_playlist_form(NEW_PLAYLIST, html.Html.empty(), error)}
+        </nav>
+        """
+}
+
+priv fn playlist_item(library: Library, playlist: Listed, current: bool) -> html.Html {
+    let button = html.Attrs.new().set("name", "id").set("value", playlist.id).aria("pressed", "$current")
+    html"""
+        <li>
+            <form data-event="openPlaylist">
+                <button id="open-playlist-${playlist.id}" $button>${playlist.name} ${number("count-${playlist.id}", library.count_in_playlist(playlist.id))}</button>
+            </form>
+        </li>
+        """
+}
+
+/// `data-stay`: the menu around it stays open, in case the name is refused.
+priv fn new_playlist_form(id: str, about: html.Html, error: Option<str>) -> html.Html {
+    html"""
+        <form class="new-playlist" data-event="createPlaylist" data-stay novalidate>
+            $about
+            ${field(id, NEW_PLAYLIST_NAME, name_input(), error)}
+            <button>$CREATE</button>
+        </form>
+        """
+}
+
+priv fn name_input() -> html.Attrs { html.Attrs.new().set("name", "name").set("maxlength", "$NAME_LIMIT").flag("required") }
+
+/// What can be done to the open playlist as a whole.
+pub fn playlist_actions(playlist: Listed) -> html.Html {
+    html"""
+        <form data-event="startRename"><button>$RENAME</button></form>
+        <form data-event="deletePlaylist"><button name="id" value="${playlist.id}">$DELETE_PLAYLIST</button></form>
+        """
+}
+
+/// In place of the name.
+pub fn rename_form(playlist: Listed, error: Option<str>) -> html.Html {
+    html"""
+        <div id="rename" data-escape="cancelRename">
+            <form data-event="renamePlaylist" novalidate>
+                <input type="hidden" name="id" value="${playlist.id}">
+                ${field(RENAME_FIELD, PLAYLIST_NAME, name_input(), error)}
+                <button>$SAVE</button>
+            </form>
+            <form data-event="cancelRename"><button>$CANCEL</button></form>
+        </div>
+        """
+}
+
+/// In the card: the playlists the game is in, as a button that opens a checkbox for each playlist and a new one for this game.
+pub fn playlist_choice(library: Library, entry: Entry, error: Option<str>) -> html.Html {
+    let listed = library.listed()
+    let names = [each.name.clone() for each in listed if library.is_in_playlist(entry.id, each.id)]
+    let choices = [playlist_checkbox(entry, each, library.is_in_playlist(entry.id, each.id)) for each in listed]
+    let game = html"""
+        <input type="hidden" name="game" value="${entry.id}">
+        """
+    html"""
+        <div class="playlists">
+            <button id="card-playlists-toggle" class="opener" type="button" popovertarget="card-playlists">${in_playlists(names)}</button>
+            <div id="card-playlists" class="menu" popover>
+                <fieldset>
+                    <legend>$PLAYLISTS</legend>
+                    $choices
+                </fieldset>
+                ${new_playlist_form(CARD_PLAYLIST, game, error)}
+            </div>
+        </div>
+        """
+}
+
+priv fn playlist_checkbox(entry: Entry, playlist: Listed, included: bool) -> html.Html {
+    let state = html.Attrs.new()
+    if included { state = state.flag("checked") }
+    html"""
+        <form data-event="setInPlaylist" data-autosend>
+            <input type="hidden" name="id" value="${entry.id}">
+            <input type="hidden" name="playlist" value="${playlist.id}">
+            <label><input type="checkbox" id="in-playlist-${playlist.id}" name="included" $state>${playlist.name}</label>
+        </form>
+        """
+}

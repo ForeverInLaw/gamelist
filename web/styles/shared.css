@@ -1,0 +1,7 @@
+/* A list someone shared, in place of the visitor's own. */
+#shared { display: grid; gap: var(--space-4); padding: 0 var(--gutter) var(--space-6); position: relative; z-index: var(--layer-lit); }
+#shared header { align-items: end; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
+#shared header p { color: var(--text-dim); flex: 1 0 100%; margin-bottom: calc(var(--space-2) * -1); }
+#shared h2 { flex: 1 1 0; font: 700 var(--size-name)/1 var(--font-name); min-width: min(100%, 12rem); overflow-wrap: anywhere; text-wrap: balance; }
+#shared > p:empty { display: none; }
+#shared > [role=alert] { font-weight: 600; }

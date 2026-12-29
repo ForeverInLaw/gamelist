@@ -1,0 +1,356 @@
+/// Opening the link to someone else's list.
+namespace client
+
+/// Made with zlib and base64 of Python. Links of this format are out there, so it must open the same for ever.
+const FRIENDS: str = "#list=eNqrVspTslJyztfNL1BQU0grykzNSylW0lFKB4oaGhobGhoVeJgbmxqWJztawkAKUD5XySq6Gqz3wtwLGy52XNigcGHHhc0XGy5sAMpWKlkZAhXqKBUAlSm5FKUm5iYnFpcoxeooJQO1ZJSUFBRb6etn5qbrpVYk5hbkpOon6mUVpCvVxtYCAELeMJI.1"
+
+const HADES: str = r#"{"id":113112,"name":"Hades","year":2020,"platforms":["PC"],"genres":["Indie"],"cover":"https://img.example/h.jpg"}"#
+/// The two games of `FRIENDS` that the catalog has; it has a third id in it.
+const FOUND: str = "[$DOOM,$HADES]"
+
+/// The page a link opens to, in a browser that has saved this.
+fn follow(mut app: App, link: str, stored: Option<str> = .None) -> Reply {
+    send(mut app, .Opened { stored: stored.clone(), fragment: link.clone() }, "g1")
+}
+
+fn games_arrive(mut app: App, body: str, status: u32 = 200, request: str = "g1", next: str = "g2") -> Reply {
+    send(mut app, .GamesAnswered { request: request.clone(), status, body: body.clone() }, next)
+}
+
+/// A browser that has saved this and has opened `FRIENDS`.
+fn at_friends(stored: Option<str> = .None) -> (App, Reply) {
+    let app = App.new()
+    let _ = follow(mut app, FRIENDS, stored)
+    let reply = games_arrive(mut app, FOUND)
+    (app, reply)
+}
+
+/// The titles of the shared games on the page.
+fn shared_names(reply: Reply) -> str {
+    let names: Vec<str> = []
+    let from = reply.html.find("<ul id=\"shared-games\"") ?? return "no list"
+    loop {
+        let at = (reply.html.find_from("<h3>", from) ?? break) + 4
+        from = reply.html.find_from("</h3>", at) ?? at
+        names.push(reply.html[at..from].clone())
+    }
+    std.text.join(names, ", ")
+}
+
+fn shared_tile_of(reply: Reply, at: u64) -> str fails { std.NotFound } { part(reply.html, "<li id=\"shared-$at\"", "</li>")? }
+
+/// A link of the present format with this JSON in it.
+fn link_with(json: str, version: str = "1") -> str {
+    "#list=${std.enc.base64_str(std.compress.deflate.deflate_zlib(std.bytes.of_str(json)), .UrlNoPad)}.$version"
+}
+
+test "a link shows the list with its name, order, statuses and ratings, and asks only for the ids" {
+    let app = App.new()
+    let opening = follow(mut app, FRIENDS)
+    assert opening.commands == [.FetchGames { request: "g1", ids: [113_112, 7_351, 999_999_999] }]
+    assert opening.html.contains("Loading games")
+    assert shared_names(opening) == "Наша игра"
+
+    let reply = games_arrive(mut app, FOUND)
+    assert reply.commands == []
+    assert shared_names(reply) == "Hades, Doom, Наша игра"
+    assert reply.html.contains("Co-op &amp; friends</h2>")
+    assert reply.html.contains("Shared with you")
+    assert reply.html.contains("1 game is no longer in the catalog.")
+    assert shared_tile_of(reply, 0)?.contains("<p>Playing · 8/10</p>")
+    assert shared_tile_of(reply, 0)?.contains("src=\"https://img.example/h.jpg\"")
+    assert shared_tile_of(reply, 1)?.contains("<p>Want to play</p>")
+    assert shared_tile_of(reply, 2)?.contains("<p>Completed · 1/10</p>")
+    assert shared_tile_of(reply, 2)?.contains("<span>1999</span>")
+    assert shared_tile_of(reply, 2)?.contains("<span>Dreamcast</span>")
+}
+
+test "the cover of a game typed in by hand is asked for only once the game is the visitor's own" {
+    let (app, reply) = at_friends()
+    let tile = shared_tile_of(reply, 2)?
+    assert !tile.contains("<img")
+    assert tile.contains("<span class=\"cover\" aria-hidden=\"true\">Наша игра</span>")
+    let added = send(mut app, .AddShared { place: "2" })
+    assert !added.html.contains("https://img.example/a.jpg")
+    assert at_home(mut app).html.contains("src=\"https://img.example/a.jpg\"")
+}
+
+test "a shared list stands in place of the visitor's own and changes nothing of it" {
+    let own = library_of(["Celeste"])
+    let saved = saved_document(add(mut own, "a2", "Portal 2"))?
+    let (app, reply) = at_friends(.Some(saved))
+    assert !is_saving(reply)
+    assert !reply.html.contains("Celeste")
+    for own_part in ["id=\"library\"", "id=\"search\"", "id=\"lists\"", "openCard", "setStatus", "removeGame", "copyLink"] {
+        assert !reply.html.contains(own_part)
+    }
+    assert part(reply.html, "<a id=\"leave-shared\" href=\"#\"", "</a>")?.contains("Go to your library")
+
+    let home = send(mut app, .AddressChanged { fragment: "" })
+    assert !is_saving(home)
+    assert shown(home) == "a2 a1"
+    assert home.commands == [.Focus { id: "app" }]
+
+    let back = send(mut app, .AddressChanged { fragment: FRIENDS }, "g3")
+    assert back.html.contains("Shared with you")
+    assert back.commands == [.FetchGames { request: "g3", ids: [113_112, 7_351, 999_999_999] }, .Focus { id: "app" }]
+}
+
+test "what a list says is asked for a hundred games at a time, one question after the other" {
+    let app = App.new()
+    let codes = std.text.join(["${n}w" for n in 1u64..251], "")
+    let commands = follow(mut app, link_with("{\"g\":\"$codes\"}")).commands
+    let asked: Vec<u64> = []
+    for round in 1u64..4 {
+        assert commands.len() == 1
+        let .FetchGames { request, ids } = commands[0].clone() else { fail std.NotFound {} }
+        asked.push(ids.len())
+        let body = std.text.join(["{\"id\":$id,\"name\":\"Game $id\"}" for id in ids], ",")
+        let reply = games_arrive(mut app, "[$body]", 200, request, "next-$round")
+        assert shared_tile_of(reply, ids[0] - 1)?.contains("Game ${ids[0]}")
+        commands = reply.commands
+    }
+    assert asked == [100u64, 100, 50]
+    assert commands == []
+}
+
+test "an answer to a list that is no longer open changes nothing" {
+    let app = App.new()
+    let _ = follow(mut app, FRIENDS)
+    let _ = send(mut app, .AddressChanged { fragment: "" })
+    assert !games_arrive(mut app, FOUND).html.contains("Doom")
+    let _ = send(mut app, .AddressChanged { fragment: FRIENDS }, "g3")
+    assert shared_names(games_arrive(mut app, FOUND)) == "Наша игра"
+    assert shared_names(games_arrive(mut app, FOUND, 200, "g3")) == "Hades, Doom, Наша игра"
+}
+
+test "a busy catalog, one that does not answer and a broken link are told apart" {
+    for (status, body, message) in [(429u32, "", SHARED_BUSY), (503, "", SHARED_UNAVAILABLE), (0, "", SHARED_UNAVAILABLE), (200, "<html>", SHARED_UNAVAILABLE)] {
+        let app = App.new()
+        let _ = follow(mut app, FRIENDS)
+        let reply = games_arrive(mut app, body, status)
+        assert reply.html.contains(message)
+        assert shared_names(reply) == "Наша игра"
+        assert !reply.html.contains("no longer in the catalog")
+
+        let again = send(mut app, .RetryShared, "g2")
+        assert again.commands[0] == .FetchGames { request: "g2", ids: [113_112, 7_351, 999_999_999] }
+        assert !again.html.contains(message)
+        assert shared_names(games_arrive(mut app, FOUND, 200, "g2")) == "Hades, Doom, Наша игра"
+    }
+    let app = App.new()
+    let broken = follow(mut app, "#list=abc.1")
+    assert broken.html.contains(DAMAGED_LINK)
+    assert broken.html.contains("Go to your library")
+    assert broken.commands == []
+}
+
+test "a link that lost or changed a character is damaged, or opens as if nothing had happened" {
+    let whole = follow(mut App.new(), FRIENDS).html
+    for at in 6..FRIENDS.len() {
+        let app = App.new()
+        assert follow(mut app, FRIENDS[..at]).html.contains(DAMAGED_LINK)
+        let other = if FRIENDS[at..at + 1] == "Q" { "R" } else { "Q" }
+        let changed = "${FRIENDS[..at]}$other${FRIENDS[at + 1..]}"
+        // A few bits only fill up the last byte of the compressed data.
+        let page = follow(mut app, changed).html
+        assert page.contains(DAMAGED_LINK) || page == whole
+    }
+}
+
+test "a link from a newer version of the site says so, whatever is in it" {
+    for link in ["#list=.2", "#list=in a new way.17", link_with("{\"g\":\"1w\"}", "2")] {
+        let app = App.new()
+        let reply = follow(mut app, link)
+        assert reply.html.contains("newer version")
+        assert !reply.html.contains(DAMAGED_LINK)
+        assert reply.commands == []
+    }
+}
+
+test "an address with something else after # opens the visitor's own list" {
+    for fragment in ["", "#", "#top", "#lis"] {
+        let app = App.new()
+        assert follow(mut app, fragment).html.contains("Your library is empty")
+    }
+}
+
+test "a link that no page of this site makes is damaged" {
+    for json in [
+        "", "[]", "{}", r#"{"g":""}"#, r#"{"g":7}"#, r#"{"g":"1"}"#, r#"{"g":"w1"}"#, r#"{"g":"x"}"#, r#"{"g":"1x"}"#, r#"{"g":"1W"}"#,
+        r#"{"g":"0w"}"#, r#"{"g":"-1w"}"#, r#"{"g":"2147483648w"}"#, r#"{"g":"99999999999999999999999999999999w"}"#,
+        r#"{"g":"1wK"}"#, r#"{"g":"1wAA"}"#, r#"{"g":"A1w"}"#, r#"{"g":"1Aw"}"#, r#"{"g":"1w1w"}"#, r#"{"g":"1ŵ"}"#,
+        r#"{"g":"w"}"#, r#"{"g":"1w","m":[{"n":"A"}]}"#, r#"{"g":"w","m":[{"n":" "}]}"#, r#"{"g":"w","m":[{"y":2000}]}"#,
+        r#"{"g":"w","m":[{"n":"A","y":999}]}"#, r#"{"g":"w","m":[{"n":"A","y":10000}]}"#, r#"{"g":"w","m":[{"n":"A","y":-1}]}"#,
+        "{\"g\":\"${std.text.join(["${n}w" for n in 1u64..1_002], "")}\"}",
+    ] {
+        let app = App.new()
+        let reply = follow(mut app, link_with(json))
+        assert reply.html.contains(DAMAGED_LINK)
+        assert reply.commands == []
+    }
+}
+
+test "a short link that unpacks to far more than a list is damaged" {
+    let bomb = link_with("{\"g\":\"1w\",\"x\":\"${" ".repeat(20_000_000)}\"}")
+    assert bomb.len() < 40_000
+    let app = App.new()
+    assert follow(mut app, bomb).html.contains(DAMAGED_LINK)
+    assert follow(mut app, "#list=${"A".repeat(200_000)}.1").html.contains(DAMAGED_LINK)
+}
+
+test "nothing in a link gets into the page as markup, and a cover must be a web address" {
+    let hostile = r#"{"n":"<img src=x onerror=alert(1)>","g":"www","m":[{"n":"<script>alert(1)</script>","p":["\"><b>"]},{"n":"A","c":"javascript:alert(1)"},{"n":"B","c":"https://x.example/\" onerror=\"alert(1)"}]}"#
+    let app = App.new()
+    let page = follow(mut app, link_with(hostile)).html
+    for markup in ["<img src=x", "<script", "<b>", "javascript:", "\" onerror=\""] { assert !page.contains(markup) }
+    assert page.contains("&lt;script&gt;")
+}
+
+test "a name longer than the site lets anyone type is cut" {
+    let app = App.new()
+    let json = "{\"n\":\"${"x".repeat(5_000)}\",\"g\":\"w\",\"m\":[{\"n\":\"${"y".repeat(5_000)}\",\"p\":[\"${"z".repeat(5_000)}\"]}]}"
+    let page = follow(mut app, link_with(json)).html
+    for (letter, limit) in [("x", 100u64), ("y", 200), ("z", 100)] {
+        assert page.contains(letter.repeat(limit))
+        assert !page.contains(letter.repeat(limit + 1))
+    }
+}
+
+test "one game is taken over as a new one of the visitor's own" {
+    let (app, _) = at_friends()
+    let reply = send(mut app, .AddShared { place: "0" })
+    let saved = opened(.Some(saved_document(reply)?))
+    assert shared_tile_of(reply, 0)?.contains("aria-disabled=\"true\"")
+    assert shared_tile_of(reply, 0)?.contains("In library: Hades (2020)")
+    assert reply.html.contains("Added Hades")
+    let tile = tile_of(send(mut saved, .ShowAll), "catalog-113112")?
+    assert tile.contains("data-status=\"want_to_play\"")
+    assert !tile.contains("/10")
+    assert !is_saving(send(mut app, .AddShared { place: "0" }))
+}
+
+/// The ids of the visitor's own games on the page.
+fn own_ids(reply: Reply) -> str {
+    let ids: Vec<str> = []
+    let from: u64 = 0
+    loop {
+        let at = (reply.html.find_from("<li id=\"entry-", from) ?? break) + 14
+        from = reply.html.find_from("\"", at) ?? at
+        ids.push(reply.html[at..from].clone())
+    }
+    std.text.join(ids, " ")
+}
+
+/// The library as the page shows it after leaving the shared list.
+fn at_home(mut app: App) -> Reply { send(mut app, .AddressChanged { fragment: "" }) }
+
+test "all missing games are taken over at once in the order of the list, and what the visitor has stays as it is" {
+    let own = opened(.None)
+    let _ = look_for(mut own, "doom")
+    let _ = answered(mut own, "[$DOOM]")
+    let _ = send(mut own, .AddFoundGame { id: "7351" })
+    let _ = send(mut own, .SetStatus { id: "catalog-7351", status: .Dropped })
+    let _ = send(mut own, .WriteNote { id: "catalog-7351", note: "Too loud" })
+    let saved = saved_document(send(mut own, .Rate { id: "catalog-7351", rating: "3" }))?
+
+    let (app, before) = at_friends(.Some(saved))
+    assert before.html.contains("Add 2 missing games")
+    let reply = send(mut app, .AddAllShared, "n1")
+    assert reply.commands.contains(.Focus { id: "undo-button" })
+    assert reply.html.contains("Added 2 games")
+    assert !reply.html.contains("missing game")
+    let document = saved_document(reply)?
+    assert document.contains("Too loud")
+
+    let home = at_home(mut app)
+    assert own_ids(home) == "catalog-113112 n1-2 catalog-7351"
+    assert tile_of(home, "catalog-7351")?.contains("data-status=\"dropped\"")
+    assert tile_of(home, "catalog-7351")?.contains("3/10")
+    for id in ["catalog-113112", "n1-2"] {
+        assert tile_of(home, id)?.contains("data-status=\"want_to_play\"")
+        assert !tile_of(home, id)?.contains("/10")
+    }
+}
+
+test "taking over all games is undone in one go, on the page of the list and at home" {
+    let own = library_of(["Celeste"])
+    let saved = saved_document(add(mut own, "a2", "Portal 2"))?
+    let (app, _) = at_friends(.Some(saved.clone()))
+    let _ = send(mut app, .AddAllShared)
+    let undone = send(mut app, .Undo)
+    assert is_saving(undone)
+    assert undone.html.contains("Add 3 missing games")
+    assert undone.commands.contains(.Focus { id: "add-all-shared" })
+    assert own_ids(at_home(mut app)) == "a2 a1"
+
+    let (other, _) = at_friends(.Some(saved))
+    let _ = send(mut other, .AddAllShared)
+    let _ = at_home(mut other)
+    assert own_ids(send(mut other, .Undo)) == "a2 a1"
+}
+
+test "undo leaves a game alone that the visitor has done something with since" {
+    let (app, _) = at_friends()
+    let _ = send(mut app, .AddAllShared)
+    let _ = at_home(mut app)
+    let _ = send(mut app, .Rate { id: "catalog-7351", rating: "9" })
+    assert own_ids(send(mut app, .Undo)) == "catalog-7351"
+}
+
+test "undo leaves a game alone that has gone into a playlist since, in this tab or in another one" {
+    let (app, _) = at_friends()
+    let _ = send(mut app, .AddAllShared)
+    let _ = at_home(mut app)
+    let _ = send(mut app, .CreatePlaylist { name: "Co-op", game: "catalog-7351" }, "p1")
+    assert own_ids(send(mut app, .Undo)) == "catalog-7351"
+
+    let (one, _) = at_friends()
+    let other = opened(.Some(saved_document(send(mut one, .AddAllShared))?))
+    let _ = create(mut other, "p1", "Co-op")
+    let _ = hears(mut one, saved_document(choose(mut other, "catalog-7351", "p1", true)?)?)
+    let _ = send(mut one, .Undo)
+    assert own_ids(at_home(mut one)) == "catalog-7351"
+}
+
+test "a shared game does not end up in the playlist that was open before" {
+    let app = library_of(["Celeste"])
+    let _ = create(mut app, "p1", "Mine")
+    let _ = send(mut app, .AddressChanged { fragment: FRIENDS }, "g1")
+    let _ = games_arrive(mut app, FOUND)
+    let _ = send(mut app, .AddAllShared)
+    let home = at_home(mut app)
+    assert playlists(home) == "[Mine 0]"
+    assert own_ids(show_library(mut app)?).contains("catalog-7351")
+}
+
+test "a list opens over saved data that cannot be read, and leaves that data alone" {
+    let (app, reply) = at_friends(.Some(DAMAGED))
+    assert shared_names(reply) == "Hades, Doom, Наша игра"
+    assert reply.html.contains("Your own list could not be read")
+    assert !reply.html.contains("data-event=\"addShared\"")
+    assert !reply.html.contains("data-event=\"addAllShared\"")
+    for event in [Event.AddAllShared, Event.AddShared { place: "0" }] {
+        assert !send(mut app, event.clone()).html.contains("Added")
+    }
+    assert at_home(mut app).html.contains("downloadStored")
+}
+
+test "a refused save is reported on the page of a shared list too" {
+    let (app, _) = at_friends()
+    let _ = send(mut app, .AddAllShared)
+    assert send(mut app, .SaveFailed).html.contains("refused to save")
+}
+
+test "what one visitor copies, another one opens" {
+    let app = opened(.Some(saved_games(40)))
+    let _ = add(mut app, "a1", "My own", "2001", "Amiga")
+    let link = copied(copy_link(mut app))?
+    let friend = App.new()
+    let reply = follow(mut friend, link)
+    assert reply.html.contains("Shared library")
+    assert shared_names(reply) == "My own"
+    let .FetchGames { ids, .. } = reply.commands[0].clone() else { fail std.NotFound {} }
+    assert ids.len() == 40
+    assert ids[0] == 100_000 + 39 * 7_919 % 400_000
+}

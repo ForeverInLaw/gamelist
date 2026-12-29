@@ -1,0 +1,66 @@
+namespace client
+
+/// What the browser sends while the visitor types: the whole text.
+fn type_note(mut app: App, id: str, note: str) -> Reply { send(mut app, .WriteNote { id: id.clone(), note: note.clone() }) }
+
+/// The markup of the note field. The first line break after the tag is not part of the text.
+fn note_markup(page: str) -> str fails { std.NotFound } {
+    let card = card_in(page)
+    let from = card.find_from(">\n", card.find("<textarea")?)? + 2
+    card[from..card.find_from("</textarea>", from)?].clone()
+}
+
+test "a note is saved as it was typed and is in the card on the next visit" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    assert note_markup(open_card(mut app, "a1")?.html)? == ""
+    for note in ["\n  Anna said: play with a pad  \n\nСовет", ""] {
+        let reply = type_note(mut app, "a1", note)
+        assert note_markup(reply.html)? == note
+        let later = opened(.Some(saved_document(reply)?))
+        assert note_markup(open_card(mut later, "a1")?.html)? == note
+    }
+}
+
+test "a note with markup is shown as text" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = open_card(mut app, "a1")?
+    let reply = type_note(mut app, "a1", "</textarea><img src=x onerror=alert(1)> & \"Q\"")
+    assert !reply.html.contains("<img")
+    assert note_markup(reply.html)? == "&lt;/textarea&gt;&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Q&quot;"
+}
+
+test "a note that did not change, and a note for an unknown game, are not saved" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = type_note(mut app, "a1", "co-op")
+    assert type_note(mut app, "a1", "co-op").commands.is_empty()
+    assert type_note(mut app, "nope", "co-op").commands.is_empty()
+}
+
+test "undo brings back the note and the rating" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = type_note(mut app, "a1", "co-op")
+    let _ = press(mut app, "{\"type\":\"rate\",\"id\":\"a1\",\"rating\":\"9\"}")?
+    let _ = send(mut app, .RemoveGame { id: "a1" })
+    let undone = send(mut app, .Undo)
+    assert tile_of(undone, "a1")?.contains(">9/10<")
+    assert note_markup(open_card(mut app, "a1")?.html)? == "co-op"
+}
+
+test "a note holds 2000 characters, counted as the browser counts them, and says so only when it is full" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = open_card(mut app, "a1")?
+    let full = "Notes can be up to 2000 characters long."
+    for (character, count) in [("я", 2000u64), ("🎮", 1000)] {
+        let text = character.repeat(count)
+        assert !type_note(mut app, "a1", character.repeat(count - 1)).html.contains(full)
+        let reply = type_note(mut app, "a1", text)
+        assert note_markup(reply.html)? == text
+        assert reply.html.contains(full)
+        assert note_markup(type_note(mut app, "a1", "$text!").html)? == text
+    }
+}

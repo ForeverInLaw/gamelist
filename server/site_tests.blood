@@ -1,0 +1,61 @@
+namespace server
+
+/// Puts a small site in memory; the tests ask for it the way a browser would.
+fn site() -> http.TestServer needs { std.sys.Fs, http.Exchange } fails { std.sys.IoError, http.RouteConflict } {
+    std.sys.Fs.make_dir_all("/web/vendor")?
+    std.sys.write_text("/web/index.html", "<!doctype html>")?
+    std.sys.write_text("/web/app.js", "export {}")?
+    std.sys.write_text("/web/client.wasm", "\0asm")?
+    std.sys.write_text("/web/vendor/lib.js", "export {}")?
+    std.sys.write_text("/secret", "key")?
+    http.TestServer.new()?
+}
+
+test "the page and its assets arrive with the types a browser insists on" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        let site = site()?
+        let page = site.get("/")
+        assert page.status == 200
+        assert page.body_text()? == "<!doctype html>"
+        assert page.content_type() == .Some("text/html; charset=utf-8")
+        assert site.get("/assets/client.wasm").content_type() == .Some("application/wasm")
+        assert (site.get("/assets/app.js").content_type() ?? "").contains("javascript")
+        assert site.get("/assets/vendor/lib.js").status == 200
+    }
+}
+
+test "every answer carries the content security policy" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        let site = site()?
+        for path in ["/", "/assets/app.js", "/nope"] {
+            let policy = site.get(path).header("Content-Security-Policy") ?? ""
+            assert policy.contains("default-src 'none'")
+            assert policy.contains("script-src 'self' 'wasm-unsafe-eval'")
+            assert !policy.contains("unsafe-inline")
+            assert policy.contains("font-src 'self'")
+            // Covers may come from anywhere on the web, and nothing else may.
+            assert policy.contains("img-src http: https:;")
+            assert policy.count("https:") == 1
+        }
+    }
+}
+
+test "a browser asks again before using a stored copy, and an unchanged file is not sent twice" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        let site = site()?
+        let first = site.get("/assets/app.js")
+        assert first.header("Cache-Control") == .Some("no-cache")
+        let tag = first.header("ETag").cloned() ?? ""
+        let again = site.call(http.TestReq.get("/assets/app.js").header("If-None-Match", tag))
+        assert again.status == 304
+    }
+}
+
+test "nothing outside the web directory is served" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        let site = site()?
+        assert site.get("/assets/../secret").status == 404
+        assert site.get("/assets/%2e%2e/secret").status != 200
+        assert site.get("/secret").status == 404
+    }
+}

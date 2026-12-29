@@ -1,0 +1,129 @@
+/// Keeps what the catalog has said, so that the same question does not cost another request.
+namespace server
+
+pub shareable service Answers {
+    /// What `Catalog.search` would answer, if that takes no request. Never waits, so it is safe on the
+    /// reactor thread.
+    fn known(text: str) -> Option<Vec<Game>>
+    /// The same for `Catalog.games`.
+    fn known_games(ids: Vec<u64>) -> Option<Vec<Game>>
+}
+
+/// Something the catalog can be asked, written in one way only.
+@derive(Eq, Hash)
+priv enum Question {
+    /// Titles with these words.
+    Titled(str)
+    /// Games with these ids, in rising order.
+    Numbered(Vec<u64>)
+}
+
+/// IGDB allows 24 hours: https://legal.twitch.com/legal/developer-agreement/, Schedule 1.C.
+const KEPT_FOR: u64 = 12 * 3_600 * SECOND
+const MOST_ANSWERS: u64 = 2_000
+/// In bytes, as `footprint` counts them.
+const MOST_KEPT: u64 = 16_000_000
+
+/// Goes around the source of games. Answers are kept, failures are not. Those who ask the same at the
+/// same time share one request and its outcome.
+pub layer Catalog.Cached: Catalog, Answers needs { Catalog, std.sys.Clock } fails { cache.Error } {
+    let kept: std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>> = nothing_kept()?
+    let asking: cache.Loading<Question, Vec<Game>, CatalogError> = nobody_asking()?
+    defer stop_asking(move asking)
+
+    fn known(text: str) -> Option<Vec<Game>> {
+        let words = search_words(text)
+        if words.is_empty() { return .Some([]) }
+        recall(kept, .Titled(words))
+    }
+
+    fn known_games(ids: Vec<u64>) -> Option<Vec<Game>> { recall(kept, .Numbered(in_order(ids))) }
+
+    fn search(text: str) -> Vec<Game> fails { CatalogError } {
+        let words = search_words(text)
+        if words.is_empty() { return [] }
+        ask_once(kept, asking, .Titled(words))?
+    }
+
+    fn games(ids: Vec<u64>) -> Vec<Game> fails { CatalogError } {
+        if ids.is_empty() { return [] }
+        ask_once(kept, asking, .Numbered(in_order(ids)))?
+    }
+}
+
+/// The searched words. The catalog does not tell capitals from small letters.
+priv fn search_words(text: str) -> str { std.text.join(words_of(text), " ").lower() }
+
+/// So that one set of games is one question.
+priv fn in_order(ids: Vec<u64>) -> Vec<u64> {
+    let sorted = ids.clone()
+    sorted.sort_u64()
+    sorted.dedup()
+    sorted
+}
+
+priv fn nothing_kept() -> std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>> fails { cache.Error } {
+    let config = cache.Config { max_entries: MOST_ANSWERS, max_weight: MOST_KEPT, ttl_ns: KEPT_FOR }
+    std.sync.Shared.new_mutex(cache.Cache.new<Question, Vec<Game>>(config)?)
+}
+
+/// Only joins those who ask at the same time; the answers themselves stay in `kept`, which can be read
+/// without waiting for a request.
+priv fn nobody_asking() -> cache.Loading<Question, Vec<Game>, CatalogError> fails { cache.Error } {
+    cache.Loading.new<Question, Vec<Game>, CatalogError>(cache.Loading.Config { max_entries: 1, ttl_ns: 0 })?
+}
+
+priv fn stop_asking(move asking: cache.Loading<Question, Vec<Game>, CatalogError>) { asking.release() }
+
+priv fn recall(kept: std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>>, question: Question) -> Option<Vec<Game>>
+    needs { std.sys.Clock }
+{
+    let now = std.sys.Clock.now()
+    kept.with_mutex { mut k => k.get_at(question, now) }
+}
+
+priv fn ask_once(
+    kept: std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>>,
+    asking: cache.Loading<Question, Vec<Game>, CatalogError>, question: Question,
+) -> Vec<Game> needs { Catalog, std.sys.Clock } fails { CatalogError } {
+    if recall(kept, question) is .Some(games) { return games }
+    let shared = try {
+        asking.get(question, std.sys.Clock.now()) { q => load(kept, q) }?
+    } catch {
+        std.tasks.Cancelled => fail .Unavailable
+    }
+    let games = shared?
+    defer games.release()
+    games.with { g => g.clone() }
+}
+
+priv fn load(kept: std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>>, question: Question)
+    -> std.Result<Vec<Game>, CatalogError> needs { Catalog, std.sys.Clock }
+{
+    // The request that has just ended may have been this very one.
+    if recall(kept, question) is .Some(games) { return .Ok(games) }
+    let answer = match question {
+        .Titled(words) => try Catalog.search(words)
+        .Numbered(ids) => try Catalog.games(ids)
+    }
+    if answer is .Ok(games) {
+        let now = std.sys.Clock.now()
+        kept.with_mutex { mut k => k.put_weighted_at(question.clone(), games.clone(), footprint(question, games), now) }
+    }
+    answer
+}
+
+/// About how much memory an answer takes, rounded up.
+priv fn footprint(question: Question, games: Vec<Game>) -> u64 {
+    let bytes: u64 = 200 + match question {
+        .Titled(words) => words.len()
+        .Numbered(ids) => 8 * ids.len()
+    }
+    for game in games {
+        bytes += 300 + game.name.len()
+        for text in game.platforms { bytes += 40 + text.len() }
+        for text in game.genres { bytes += 40 + text.len() }
+        if game.cover is .Some(address) { bytes += address.len() }
+    }
+    bytes
+}

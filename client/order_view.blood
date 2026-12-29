@@ -1,0 +1,60 @@
+/// The controls that arrange a list of games.
+namespace client
+
+/// The sort there is as a button that opens the choice.
+pub fn sort_control(order: Order) -> html.Html {
+    let choices = [sort_choice(sort, sort == order.choice.sort) for sort in SORTS]
+    let current = sort_name(order.choice.sort)
+    html"""
+        <button id="sort-toggle" class="opener" type="button" popovertarget="sort-menu" aria-label="${sort_label(current)}">$current</button>
+        <div id="sort-menu" class="menu" popover>
+            <form id="sort" data-event="sortBy" data-autosend>
+                <fieldset>
+                    <legend>$SORT</legend>
+                    $choices
+                </fieldset>
+            </form>
+        </div>
+        """
+}
+
+priv fn sort_choice(sort: Sort, current: bool) -> html.Html {
+    let state = html.Attrs.new()
+    if current { state = state.flag("checked").flag("autofocus") }
+    html"""
+        <label><input type="radio" id="sort-${sort.key()}" name="sort" value="${sort.key()}" $state>${sort_name(sort)}</label>
+        """
+}
+
+/// The id of the button that moves an entry.
+pub fn move_button(entry_id: str) -> str { "move-$entry_id" }
+
+/// The button opens the choice, like the one for the status, and is what to take hold of for a drag. The browser
+/// presses a choice for its `aria-keyshortcuts` as long as the button has the focus.
+pub fn move_control(entry: Entry) -> html.Html {
+    html"""
+        <button id="${move_button(entry.id)}" class="move" type="button" popovertarget="$MOVES" name="id" value="${entry.id}"
+            aria-label="${move_label(entry.game.name)}">$MOVE</button>
+        """
+}
+
+/// The choice for every tile.
+pub fn move_menu() -> html.Html {
+    html"""
+        <div id="$MOVES" class="menu" popover role="group" aria-label="$MOVE">
+            <form data-event="moveGame"><input type="hidden" name="id">${[step_button(step) for step in STEPS]}</form>
+        </div>
+        """
+}
+
+priv fn step_button(step: Step) -> html.Html {
+    let keys = match step {
+        .First => "Home"
+        .Earlier => "ArrowLeft ArrowUp"
+        .Later => "ArrowRight ArrowDown"
+        .Last => "End"
+    }
+    html"""
+        <button name="to" value="${step.key()}" aria-keyshortcuts="$keys">${step_name(step)}</button>
+        """
+}

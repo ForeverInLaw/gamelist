@@ -1,0 +1,8 @@
+namespace client
+
+test "a page reopened after a crash says so until the next change" {
+    let app = App.new()
+    let reopened = send(mut app, .Opened { stored: .None, after_crash: true })
+    assert reopened.html.contains("role=\"alert\"")
+    assert !add(mut app, "a1", "Hades").html.contains("role=\"alert\"")
+}

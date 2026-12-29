@@ -1,0 +1,52 @@
+/// The card of one game: everything known about it, and everything the visitor adds.
+namespace client
+
+const CARD: str = "card"
+const CARD_CLOSE: str = "card-close"
+priv const CARD_NAME: str = "card-name"
+
+/// The browser runs the dialog: `Command.ShowModal` opens it, and closing it sends `data-event`. The
+/// article must cover all of it, because a press on the dialog itself is taken for a press outside.
+pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
+    html"""
+        <dialog id="$CARD" data-event="closeCard" data-from="${tile_id(entry.id)}" aria-labelledby="$CARD_NAME">
+            <article class="card">
+                <div class="card-cover" data-cover>${cover(entry.game, failed_covers, .Card)}</div>
+                <form class="card-close" method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>
+                <h2 id="$CARD_NAME" data-title>${entry.game.name}</h2>
+                <div class="card-controls">
+                $warning
+                ${facts(entry.game)}
+                <fieldset class="statuses">
+                    <legend>$STATUS</legend>
+                    ${status_form(entry)}
+                </fieldset>
+                ${rating_form(entry)}
+                $playlists
+                ${note_form(entry)}
+                <form class="remove" data-event="removeGame">
+                    <button name="id" value="${entry.id}">$REMOVE_FROM_LIBRARY</button>
+                </form>
+                </div>
+            </article>
+        </dialog>
+        """
+}
+
+/// What is known about the game, one row for each fact.
+priv fn facts(game: Game) -> html.Html {
+    let rows: Vec<html.Html> = []
+    if game.year is .Some(year) { rows.push(fact(FACT_YEAR, "$year")) }
+    if !game.platforms.is_empty() { rows.push(fact(FACT_PLATFORMS, std.text.join(game.platforms, ", "))) }
+    if !game.genres.is_empty() { rows.push(fact(FACT_GENRES, std.text.join(game.genres, ", "))) }
+    if rows.is_empty() { return html.Html.empty() }
+    html"""
+        <dl>$rows</dl>
+        """
+}
+
+priv fn fact(name: str, value: str) -> html.Html {
+    html"""
+        <div><dt>$name</dt><dd>$value</dd></div>
+        """
+}

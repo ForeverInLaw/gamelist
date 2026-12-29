@@ -1,0 +1,35 @@
+/// The control that shows and changes the rating of the game in the card.
+namespace client
+
+/// One choice out of eleven: the arrow keys move through them, and the first one takes the rating back.
+pub fn rating_form(entry: Entry) -> html.Html {
+    let choices: Vec<html.Html> = [rating_choice("", NO_RATING, entry.rating is .None)]
+    for rating in 1..TOP_RATING + 1 {
+        choices.push(rating_choice("$rating", "$rating", entry.rating == .Some(rating)))
+    }
+    html"""
+        <form class="rate" data-event="rate" data-autosend>
+            <input type="hidden" name="id" value="${entry.id}">
+            <fieldset>
+                <legend>$RATING</legend>
+                $choices
+            </fieldset>
+        </form>
+        """
+}
+
+priv fn rating_choice(value: str, label: str, current: bool) -> html.Html {
+    let state = html.Attrs.new()
+    if current { state = state.flag("checked") }
+    html"""
+        <label><input type="radio" id="rating-$value" name="rating" value="$value" $state>$label</label>
+        """
+}
+
+/// For the grid.
+pub fn rating_mark(rating: Option<u8>) -> html.Html {
+    let .Some(value) = rating else { return html.Html.empty() }
+    html"""
+        <p class="rating">${rating_text(value)}</p>
+        """
+}

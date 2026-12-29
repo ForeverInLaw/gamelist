@@ -1,0 +1,103 @@
+/// What the server answers: the page, its assets, the search, games by their ids, and the headers on every response.
+namespace server
+
+const HOME: u32 = 0
+const ASSET: u32 = 1
+const SEARCH: u32 = 2
+const BY_IDS: u32 = 3
+
+const CONTENT_SECURITY_POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src http: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+/// Files come from `web_root` on the reactor thread. A route that waits for another server must be
+/// added with `.Worker {}` instead: one slow answer here holds up every visitor.
+pub layer Site(move web_root: str, way: Way): http.Exchange needs { std.sys.Fs, Catalog, Answers, Visitors } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", HOME)?
+        b.add(.Get, "/assets/*path", ASSET)?
+        b.add_with_plan(.Get, "/api/search", SEARCH, .Worker {})?
+        b.add_with_plan(.Get, "/api/games", BY_IDS, .Worker {})?
+    }
+
+    /// What was asked before is answered right here, even while every worker waits for the catalog.
+    fn check_head(_meta: http.RequestMeta, req: http.Request) -> http.ExchangeHeadVerdict {
+        if req.route_id() == SEARCH && Answers.known(typed(req)) is .Some(games) { return .Reply(found(games)) }
+        if req.route_id() == BY_IDS && (try read_ids(req)) is .Ok(ids) && Answers.known_games(ids) is .Some(games) {
+            return .Reply(found(games))
+        }
+        .Proceed
+    }
+
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        .Reply(answer(web_root, way, req))
+    }
+
+    fn on_send(_meta: http.RequestMeta, mut head: http.ResponseHead) {
+        head.headers.set("Content-Security-Policy", CONTENT_SECURITY_POLICY) ?? ()
+        head.headers.set("Referrer-Policy", "no-referrer") ?? ()
+    }
+}
+
+/// Answers the `.Worker {}` routes on the pool threads.
+pub layer SiteWorker(move web_root: str, way: Way): http.WorkerHandler needs { std.sys.Fs, Catalog, Visitors } {
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        .Reply(answer(web_root, way, req))
+    }
+}
+
+priv fn answer(web_root: str, way: Way, req: http.Request) -> http.Response needs { std.sys.Fs, Catalog, Visitors } {
+    if http.unmatched_response(req) is .Some(refusal) { return refusal }
+    if req.route_id() == SEARCH || req.route_id() == BY_IDS { return ask_catalog(req, visitor_of(req, way)) }
+    let path = if req.route_id() == ASSET { "/${req.param(0) ?? ""}" } else { "/index.html" }
+    // Asset names carry no version, so the browser must ask before it reuses one.
+    let options = http.FileOptions { cache_control: .Some("no-cache") }
+    http.serve_file(std.path.OsPath.from_str(web_root), path, req, options)
+}
+
+priv fn typed(req: http.Request) -> str { std.url.query_param(std.bytes.to_str(req.query()) ?? "", "q") ?? "" }
+
+/// IGDB sends up to 500 games at once, but a page of them takes long to come and to show.
+const MOST_IDS: u64 = 100
+/// The greatest id a database would give out. Beyond it the catalog may fail instead of finding nothing.
+const LAST_ID: u64 = 2_147_483_647
+
+@derive(Copy)
+priv struct BadIds {}
+
+priv fn read_ids(req: http.Request) -> Vec<u64> fails { BadIds } {
+    let ids: Vec<u64> = []
+    for text in (std.url.query_param(std.bytes.to_str(req.query()) ?? "", "ids") ?? "").split(",") {
+        let id = std.num.parse_u64(text) ?? 0
+        if id < 1 || id > LAST_ID || ids.len() == MOST_IDS { fail BadIds {} }
+        ids.push(id)
+    }
+    ids
+}
+
+/// 200 with the games, also when there are none; 429 when the visitor should wait; 503 when the
+/// catalog gave no answer; 400 for ids that are none.
+priv fn ask_catalog(req: http.Request, visitor: Visitor) -> http.Response needs { Catalog, Visitors } {
+    let by_ids = req.route_id() == BY_IDS
+    try {
+        let ids = if by_ids { read_ids(req)? } else { [] }
+        Visitors.enter(visitor)?
+        defer Visitors.leave(visitor)
+        found(if by_ids { Catalog.games(ids)? } else { Catalog.search(typed(req))? })
+    } catch {
+        BadIds {} => refused(400, "bad_ids", "Ask for 1 to $MOST_IDS games by their ids.")
+        TooMany { wait_seconds } => too_many(wait_seconds)
+        CatalogError.Busy => too_many(LONGEST_WAIT / SECOND)
+        CatalogError.Unavailable => refused(503, "catalog_unavailable", "The game catalog does not answer.")
+    }
+}
+
+priv fn found(games: Vec<Game>) -> http.Response {
+    http.Response.json(200, games).with_header("Cache-Control", "no-store")
+}
+
+priv fn too_many(wait_seconds: u64) -> http.Response {
+    refused(429, "too_many_requests", "Try again in a moment.").with_header("Retry-After", "$wait_seconds")
+}
+
+priv fn refused(status: u16, code: str, message: str) -> http.Response {
+    http.Response.error_json(status, code, message).with_header("Cache-Control", "no-store")
+}

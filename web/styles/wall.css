@@ -1,0 +1,104 @@
+/* The library. Covers stand in lines, on one floor, and are read like text: left to right, line by line.
+   A cover that matters more is larger and stands taller, but it never leaves its place in the line. */
+#library { --gap: 6px; --unit: 158px; --growth: 1.35; display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: var(--gap); padding: 0 var(--gutter) var(--space-6); }
+#library li { --k: 1; flex: var(--k) 0 calc(var(--unit) * var(--k)); max-width: min(100%, var(--unit) * var(--k) * var(--growth)); min-width: 0; position: relative; }
+#library [data-size=medium] { --k: 1.45; }
+#library [data-size=large] { --k: 2.1; }
+/* Each full line stretches to both edges, but no cover grows as large as one that matters more. The last
+   line keeps its size. */
+#library::after { content: ""; flex: 9999 0 0px; }
+
+#library[data-density=few] { --unit: min(31vh, 23vw); --growth: 1.15; }
+#library[data-density=some] { --unit: clamp(120px, 10.6vw, 200px); }
+#library[data-density=many] { --unit: clamp(96px, 8vw, 150px); }
+#library[data-density=crowd] { --unit: clamp(84px, 6.4vw, 124px); }
+
+#library [data-cover] { aspect-ratio: 3 / 4; position: relative; transform-origin: 0 0; z-index: var(--layer-wall); }
+#library [data-cover] button { display: block; height: 100%; width: 100%; -webkit-touch-callout: none; user-select: none; }
+#library [data-cover] button:focus-visible { outline-offset: 2px; }
+
+#library [data-cover] button, .card-cover { aspect-ratio: 3 / 4; background: var(--slab); border-radius: var(--radius-cover); }
+.cover { border-radius: var(--radius-cover); display: block; height: 100%; object-fit: cover; width: 100%; }
+/* No image: the name is the poster. */
+span.cover { color: var(--text); font: 750 1rem/0.92 var(--font-name); font-stretch: 74%; overflow: hidden; overflow-wrap: anywhere; padding: 8%; text-align: start; }
+#library [data-cover]:has(span.cover) { container-type: inline-size; }
+#library span.cover { font-size: 14.5cqi; }
+/* The name is there already, larger. */
+.card-cover span.cover { color: transparent; }
+
+/* A game set aside is a lamp turned down. --shine is how much of its light reaches the wall. */
+#library li { --shine: 1; }
+#library li:has(span.cover) { --shine: 0.25; }
+#library [data-status=on_hold] { --shine: 0.4; }
+#library [data-status=dropped] { --shine: 0.12; }
+#library [data-status=on_hold] img { opacity: 0.55; }
+#library [data-status=dropped] img { filter: grayscale(1); opacity: 0.36; }
+#library [data-motion-lit] img { filter: none; opacity: 1; }
+
+/* The line under a cover. It keeps the lines apart, so that nobody reads down a column. */
+.tools { align-items: center; color: var(--text-dim); display: flex; font-size: var(--size-small); font-stretch: 80%; gap: var(--space-2); height: 34px; position: relative; white-space: nowrap; z-index: var(--layer-wall); }
+/* With hundreds of games most of these are out of sight, and the browser need not lay them out. */
+.tools { content-visibility: auto; }
+#library li:is(:hover, :focus-within) .tools { content-visibility: visible; z-index: var(--layer-lit); }
+.tools .status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tools .rating { font-variant-numeric: tabular-nums; }
+.tools .remove { margin-inline-start: auto; }
+.tools > .status { min-height: 30px; }
+.tools .remove { flex: none; font-size: 0; height: 30px; position: relative; width: 28px; }
+.tools .remove::before, .tools .remove::after { background: currentColor; content: ""; height: 1.5px; inset: 50% 0 auto 16px; position: absolute; rotate: 45deg; }
+.tools .remove::after { rotate: -45deg; }
+@media (hover: hover) {
+  .tools > :is(.status, .move, .remove) { opacity: 0; }
+  li:is(:hover, :focus-within) .tools > :is(.status, .move, .remove) { opacity: 1; }
+  .tools button:hover { color: var(--text); }
+}
+@media (pointer: coarse) { .tools { height: var(--touch); } .tools > .status, .tools .remove { min-height: var(--touch); } .tools > .status { min-width: var(--touch); text-align: start; } }
+@media (hover: none) { .tools .remove { display: none; } }
+
+/* A manual order: a cover is taken by itself or by this handle. */
+[data-drop] { -webkit-touch-callout: none; user-select: none; }
+[data-drop] [data-cover] button { cursor: grab; }
+.tools .move { font-size: 0; height: 30px; margin-inline-start: auto; width: 24px; }
+.tools .move::before { background: radial-gradient(circle, currentColor 1.3px, transparent 1.8px) center / 6px 6px; content: ""; display: block; height: 18px; margin: auto; width: 12px; }
+.tools .move ~ .remove { margin-inline-start: 0; }
+/* The gap between two tiles is a part of it. */
+@media (pointer: coarse) { .tools .move { height: var(--touch); margin-inline-end: -4px; width: 40px; } }
+.sortable-ghost { opacity: 0.25; }
+.sortable-ghost .tools { visibility: hidden; }
+.sortable-drag { cursor: grabbing; }
+.sortable-drag [data-cover] { box-shadow: 0 18px 50px var(--shadow); }
+/* Whatever floats over the wall lets a dragged cover through. */
+main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; }
+
+/* The name of the cover under the pointer or the focus, like a subtitle. */
+.caption { clip-path: inset(50%); height: 1px; overflow: hidden; pointer-events: none; position: absolute; width: 1px; z-index: var(--layer-lit); }
+.caption h3 { color: var(--ink); font-size: 1rem; }
+@media (hover: hover) {
+  #library li:is(:hover, :has([data-cover] :focus-visible)) .caption {
+    background: linear-gradient(transparent, var(--shade) 6rem); clip-path: none; height: auto; inset: auto 0 0; padding: 6rem var(--gutter) var(--space-5); position: fixed; white-space: normal; width: auto;
+    h3 { font: 700 var(--size-name)/0.95 var(--font-name); overflow-wrap: anywhere; }
+    p { font: 500 var(--size-text)/1.4 var(--font-text); display: flex; gap: 18px; margin-top: var(--space-2); }
+  }
+}
+
+/* Nothing to show: the lamp is on, and there is no slide in it. */
+.empty { align-content: end; aspect-ratio: 3 / 2; background: radial-gradient(closest-side at 50% 45%, var(--slide), var(--slide-edge) 140%); border-radius: var(--radius-cover); color: var(--on-paper); display: grid; gap: var(--space-3); margin: 3vh var(--gutter) 14vh; padding: var(--space-5); position: relative; width: min(46rem, 93vh, 100% - 2 * var(--gutter)); z-index: var(--layer-wall); }
+.empty p:first-child { font: 750 var(--size-lead)/0.9 var(--font-name); font-stretch: 85%; max-width: 12ch; text-wrap: balance; }
+.empty p + p { max-width: 38ch; }
+.empty p:empty { display: none; }
+.empty div { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.empty .main-button { background: var(--on-paper); color: var(--text); }
+.empty div > :is(.file, form) :not(.main-button), .empty .file { font-weight: 650; line-height: var(--touch); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.empty :focus-visible { outline-color: var(--on-paper); }
+
+@media (max-width: 47.99em) {
+  #library { --gap: 5px; }
+  #library[data-density=few] { --unit: 38vw; --growth: 1.35; }
+  #library:is([data-density=some], [data-density=many]) { --unit: 26vw; }
+  #library[data-density=crowd] { --unit: 21vw; }
+  /* Too narrow for both on one line: the rating goes under the status. */
+  #library:is([data-density=many], [data-density=crowd]) .tools { > .status { padding-bottom: 14px; } .rating { bottom: 3px; position: absolute; } }
+  #library:is([data-density=many], [data-density=crowd])[data-drop] .tools { font-stretch: 62%; gap: 0; }
+  #library:not([data-density=crowd]) { [data-size=medium] { --k: 1.3; } [data-size=large] { --k: 1.7; } }
+  .empty { aspect-ratio: 4 / 5; padding: var(--space-4); }
+}

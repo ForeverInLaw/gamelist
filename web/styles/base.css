@@ -1,0 +1,33 @@
+/* The page and the parts every screen is made of. */
+*, ::before, ::after { box-sizing: border-box; }
+:root { color-scheme: dark; scrollbar-color: var(--thumb) var(--wall); scrollbar-width: thin; }
+html { background: var(--wall); overflow-y: scroll; scroll-padding: calc(var(--bar) + 1rem) 0 6rem; -webkit-text-size-adjust: 100%; }
+html:has(dialog[open]) { overflow: hidden; }
+body:has(dialog[open]) { padding-inline-end: var(--scrollbar, 0); }
+body { margin: 0; color: var(--text); font: 500 var(--size-text)/1.4 var(--font-text); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p, ul, dl, dd, fieldset { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+main:focus { outline: 0; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+button, input, textarea { color: inherit; font: inherit; }
+button { background: none; border: 0; cursor: pointer; padding: 0; touch-action: manipulation; }
+a { color: inherit; text-underline-offset: 3px; }
+
+/* Heard, not seen. */
+legend, dt, #found-head h2 { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+
+input:not([type=radio], [type=checkbox]), textarea { background: var(--field); border: 0; border-radius: var(--radius); min-height: var(--touch); padding: 0 12px; width: 100%; }
+input::placeholder { color: var(--text-dim); opacity: 1; }
+[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* The one thing to do here. */
+.main-button, #add-game button:not([form]), .notice :is(button, .file) { background: var(--paper); border-radius: var(--radius); color: var(--on-paper); font-weight: 650; min-height: var(--touch); padding: 0 var(--space-4); }
+
+#credit { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); padding: 0 var(--gutter) var(--space-6); position: relative; transition: opacity var(--duration-quick) ease; z-index: var(--layer-lit); }
+#credit p, .credit { color: var(--text-dim); font-size: var(--size-small); }
+.credit a { padding-block: var(--space-3); }
+/* The name of the cover that is pointed at takes this place. */
+@media (hover: hover) { main:has(#library[data-motion-shade]) #credit { opacity: 0; } }
+@media (max-width: 47.99em) { #credit { padding-bottom: 7rem; } }

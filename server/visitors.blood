@@ -1,0 +1,99 @@
+/// Who searches, and how much of the search one visitor may take from the others.
+namespace server
+
+/// How a request got here.
+@derive(Copy, Eq)
+pub enum Way {
+    /// Through the published port. Whatever its headers say about the visitor may be made up.
+    Direct
+    /// Through Cloudflare, which always sets `CF-Connecting-IP` itself.
+    Tunnel
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Visitor {
+    /// Everyone who cannot be told apart.
+    Unknown
+    Known(std.sys.IpAddr)
+}
+
+@derive(Copy, Eq, Show)
+pub struct TooMany {
+    pub wait_seconds: u64
+}
+
+pub shareable service Visitors {
+    /// Counts one search. After it the caller owes one `leave`.
+    fn enter(visitor: Visitor) fails { TooMany }
+    /// The search has its answer.
+    fn leave(visitor: Visitor)
+}
+
+/// A page sends at most three searches a second, and that only while each letter comes after its own pause.
+const SEARCHES_IN_A_ROW: u64 = 40
+const SEARCHES_A_SECOND: u64 = 1
+/// Leaves most turns of `Pace` to the others while one visitor's searches wait there.
+const MOST_AT_ONCE_EACH: u64 = 4
+/// Fewer than there are workers, so that one is always free to say no.
+const MOST_AT_ONCE: u64 = 20
+/// Beyond this, whoever was away the longest is forgotten and starts afresh.
+const MOST_REMEMBERED: u64 = 10_000
+
+priv struct Crowd {
+    recent: cache.Lru<Visitor, ratelimit.Limiter>
+    /// The searches without an answer yet, of the visitors who have any.
+    searching: std.Map<Visitor, u64> = std.Map.new<Visitor, u64>()
+    all: u64 = 0
+}
+
+pub layer Visitors.Counted: Visitors needs { std.sys.Clock } fails { cache.Error } {
+    let crowd: std.sync.Shared<std.sync.Mutex<Crowd>> = nobody_yet()?
+
+    fn enter(visitor: Visitor) fails { TooMany } {
+        let now = std.sys.Clock.now()
+        let refusal = crowd.with_mutex { mut c => c.admit(visitor, now) }
+        if refusal is .Some(reason) { fail reason }
+    }
+
+    fn leave(visitor: Visitor) { crowd.with_mutex { mut c => c.let_go(visitor) } }
+}
+
+/// Who sent the request. An IPv6 network of the size one home gets (/64) counts as one visitor.
+priv fn visitor_of(req: http.Request, way: Way) -> Visitor {
+    if way != .Tunnel { return .Unknown }
+    match try std.sys.IpAddr.parse(req.header("CF-Connecting-IP") ?? "") {
+        .Ok(.V6(ip)) => .Known(network_of(ip))
+        .Ok(ip) => .Known(ip)
+        .Err(_) => .Unknown
+    }
+}
+
+priv fn network_of(ip: std.sys.Ipv6Addr) -> std.sys.IpAddr {
+    // ::ffff:a.b.c.d is an IPv4 address in the spelling of IPv6.
+    if ip.hi == 0 && ip.lo >> 32 == 0xFFFF { return .V4(std.sys.Ipv4Addr.from_bits((ip.lo & 0xFFFF_FFFF).to_u32())) }
+    .V6(std.sys.Ipv6Addr { hi: ip.hi, lo: 0 })
+}
+
+priv fn nobody_yet() -> std.sync.Shared<std.sync.Mutex<Crowd>> fails { cache.Error } {
+    std.sync.Shared.new_mutex(Crowd { recent: cache.Lru.new<Visitor, ratelimit.Limiter>(MOST_REMEMBERED)? })
+}
+
+priv fn Crowd.admit(mut c: Crowd, visitor: Visitor, now: u64) -> Option<TooMany> {
+    let own = c.searching.get_cloned(visitor) ?? 0
+    if own >= MOST_AT_ONCE_EACH || c.all >= MOST_AT_ONCE { return .Some(TooMany { wait_seconds: 1 }) }
+    let limiter = c.recent.get(visitor)
+        ?? ratelimit.Limiter.new(ratelimit.Config.per_second(SEARCHES_A_SECOND, SEARCHES_IN_A_ROW))
+    if limiter.check(now).retry_after_ns() is .Some(wait) {
+        return .Some(TooMany { wait_seconds: (wait + SECOND - 1) / SECOND })
+    }
+    c.recent.put(visitor, limiter)
+    c.searching.insert(visitor, own + 1)
+    c.all += 1
+    .None
+}
+
+priv fn Crowd.let_go(mut c: Crowd, visitor: Visitor) {
+    let own = c.searching.get_cloned(visitor) ?? 0
+    if own > 1 { c.searching.insert(visitor, own - 1) } else { let _ = c.searching.remove(visitor) }
+    c.all -= 1
+}

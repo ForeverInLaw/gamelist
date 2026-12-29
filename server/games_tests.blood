@@ -1,0 +1,91 @@
+/// Games by their ids, as the page of a shared list asks for them.
+namespace server
+
+const DOOM: str = r#"{"id":7351,"cover":{"id":76903,"image_id":"co1nc7"},"first_release_date":1463011200,"game_type":0,"genres":[{"id":5,"name":"Shooter"}],"name":"Doom","platforms":[{"id":6,"abbreviation":"PC","name":"PC (Microsoft Windows)"}],"total_rating_count":1971}"#
+
+/// `ids` goes into the address as it is.
+fn games_by(ids: str, address: str = "203.0.113.1") -> http.TestRes needs { http.Exchange } fails { http.RouteConflict } {
+    http.TestServer.new()?.call(http.TestReq.get("/api/games?ids=$ids").header("CF-Connecting-IP", address))
+}
+
+/// The questions to IGDB about ids, in the order they were asked.
+fn asked_by_ids() -> Vec<str> needs { http.ClientStubCtrl } {
+    let bodies: Vec<str> = []
+    for request in http.ClientStubCtrl.requests() {
+        if request.url.contains(GAMES) && request.body is .Text { data } { bodies.push(data.clone()) }
+    }
+    bodies
+}
+
+test "games are found by their ids, whatever their type, and unknown ids are left out" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$DOOM,$HADES]")
+        let reply = games_by("113112,999999999,7351")?
+        assert reply.status == 200
+        assert reply.body_text()? == r#"[{"id":7351,"name":"Doom","year":2016,"platforms":["PC"],"genres":["Shooter"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co1nc7.jpg"},{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"}]"#
+        assert reply.header("Cache-Control") == .Some("no-store")
+        let questions = asked_by_ids()
+        assert questions.len() == 1
+        assert questions[0].contains("where id = (7351,113112,999999999);")
+        assert questions[0].contains("limit 500;")
+        assert !questions[0].contains("game_type")
+    }
+}
+
+test "only a list of up to 100 ids is taken, and nothing else reaches IGDB" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$HADES]")
+        let many = std.text.join(["$id" for id in 1u64..102], ",")
+        for ids in [
+            "", ",", "1,", "0", "-1", "1.5", "+1", "one", "1;2", "1)%3B%20fields%20*", "1%2C%202", "2147483648", "99999999999999999999999", many,
+        ] {
+            let reply = games_by(ids)?
+            assert reply.status == 400
+            assert reply.body_text()? == r#"{"code":"bad_ids","message":"Ask for 1 to 100 games by their ids."}"#
+        }
+        assert http.TestServer.new()?.get("/api/games").status == 400
+        assert http.ClientStubCtrl.request_count() == 0
+        assert games_by(std.text.join(["$id" for id in 1u64..101], ","))?.status == 200
+    }
+}
+
+test "the same games again, in any order, are answered without asking IGDB" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$DOOM,$HADES]")
+        let first = games_by("113112,7351")?
+        for ids in ["113112,7351", "7351,113112", "7351%2C113112", "7351,7351,113112"] {
+            assert games_by(ids)?.body_text()? == first.body_text()?
+        }
+        assert asked_by_ids().len() == 1
+    }
+}
+
+test "games by ids count for the limit of a visitor like searches, unless they are known already" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Tunnel) } {
+        stub_igdb()
+        http.ClientStubCtrl.on_post(GAMES, 200, "[$HADES]")
+        let _ = searches_until_refused("203.0.113.7")?
+        let refusal = games_by("113112", "203.0.113.7")?
+        assert refusal.status == 429
+        assert refusal.header("Retry-After") == .Some("1")
+        assert games_by("113112", "203.0.113.8")?.status == 200
+        assert games_by("113112", "203.0.113.7")?.status == 200
+    }
+}
+
+test "games by ids tell a catalog that fails from ids it does not know" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(GAMES, 200, "[]")
+        assert games_by("999999999")?.body_text()? == "[]"
+        for (status, wanted) in [(500u16, 503u16), (429, 429)] {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_post(GAMES, status, "")
+            let reply = games_by("113112")?
+            assert reply.status == wanted
+        }
+    }
+}

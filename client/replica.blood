@@ -1,0 +1,111 @@
+/// One copy of the list, kept so that any two copies can be merged: each game goes by its later change.
+namespace client
+
+@derive(Eq, Show)
+pub struct Replica {
+    pub library: Library = Library {}
+    /// When each game was last changed, in milliseconds since 1970, by entry id. An id with no entry
+    /// is a removed game; without it the other copy would bring the game back.
+    pub changed: std.Map<str, u64> = std.Map.new<str, u64>()
+}
+
+/// Entries whose time is not known count as the oldest.
+pub fn Replica.new(move library: Library, move changed: std.Map<str, u64>) -> Replica {
+    for entry in library.entries {
+        if !changed.contains(entry.id) { changed.insert(entry.id.clone(), 0) }
+    }
+    library.order.complete([entry.id.clone() for entry in library.entries])
+    library.playlists.for_each_mut { _, mut playlist => playlist.order.complete(playlist.games.keys()) }
+    Replica { library, changed }
+}
+
+/// Takes the library as it is now and marks every game that differs from before.
+pub fn Replica.record(mut replica: Replica, library: Library, now: u64) {
+    let before = replica.library.by_id()
+    for entry in library.entries {
+        if before.remove(entry.id) != .Some(entry.clone()) { replica.mark(entry.id, now) }
+    }
+    for id in before.keys() { replica.mark(id, now) }
+    replica.library = library.clone()
+}
+
+priv fn Replica.mark(mut replica: Replica, id: str, now: u64) {
+    replica.changed.insert(id.clone(), later_than(replica.changed.get_cloned(id) ?? 0, now))
+}
+
+/// Makes `next` the list, as a change made now to each part that differs. So it holds in every other tab too.
+pub fn Replica.become(mut replica: Replica, next: Library, now: u64) {
+    let library = next.clone()
+    library.order = replica.library.order.clone()
+    library.order.become(next.order, now)
+    library.playlists = replica.library.playlists.clone()
+    library.playlists.for_each_mut { id, mut playlist =>
+        if next.playlists.get_cloned(id) is .Some(other) {
+            playlist.become(other, now)
+        } else if !playlist.deletion.deleted {
+            playlist.set_deleted(true, now)
+        }
+    }
+    for (id, playlist) in next.playlists.entries() {
+        if !library.playlists.contains(id) { library.playlists.insert(id.clone(), playlist.clone()) }
+    }
+    replica.record(library, now)
+}
+
+/// Without a trace of what was removed: what the visitor sees, and when it was changed.
+pub fn Replica.living(replica: Replica) -> Replica {
+    let result = replica.clone()
+    let entries = result.library.by_id()
+    result.changed.retain { id, _ => entries.contains(id) }
+    result.library.order.places.retain { id, _ => entries.contains(id) }
+    result.library.playlists.retain { _, playlist => !playlist.deletion.deleted }
+    result.library.playlists.for_each_mut { _, mut playlist =>
+        playlist.deletion = Deletion {}
+        playlist.games.retain { id, game => game.added_at is .Some(_) && entries.contains(id) }
+        let games = playlist.games.clone()
+        playlist.order.places.retain { id, _ => games.contains(id) }
+    }
+    result
+}
+
+/// This list with all that a backup has. What both have goes by its later change. Whatever only one of them has is kept,
+/// also if it was removed here later than the backup was made: a backup is there to bring things back.
+pub fn Replica.with_backup(replica: Replica, backup: Replica) -> Replica {
+    let theirs = backup.clone()
+    let entries = replica.library.by_id()
+    theirs.changed.for_each_mut { id, mut at =>
+        if !entries.contains(id) && replica.changed.get_cloned(id) is .Some(removed_at) { at = later_than(removed_at, at) }
+    }
+    theirs.library.playlists = std.Map.new<str, Playlist>()
+    for (own_id, original) in backup.library.playlists.entries() {
+        let playlist = original.clone()
+        let id = replica.library.counterpart(own_id, playlist, backup.library)
+        if replica.library.playlists.get_view(id) is .Some(here) { playlist.outlast_removals(here) }
+        // Two playlists of the backup can have the same counterpart.
+        if theirs.library.playlists.get_cloned(id) is .Some(other) { playlist = other.merge(playlist) }
+        theirs.library.playlists.insert(id, playlist)
+    }
+    merge(theirs, replica)
+}
+
+/// The time of a change made now. It always counts as later than the `last` one, whatever the clock says.
+fn later_than(last: u64, now: u64) -> u64 { std.num.max(now, last.saturating_add(1)) }
+
+/// `theirs` with every game that changed later in `mine`. A tie, and the order they were added in, go to `theirs`, so the
+/// result equals `theirs` when `mine` has nothing to add.
+pub fn merge(mine: Replica, theirs: Replica) -> Replica {
+    let merged = theirs.clone()
+    merged.library.order = mine.library.order.merge(theirs.library.order)
+    merged.library.playlists = std.Map.union_with(mine.library.playlists.clone(), theirs.library.playlists.clone()) { move a, move b => a.merge(b) }
+    let later = mine.changed.clone()
+    later.retain { id, at => if theirs.changed.get_cloned(id) is .Some(known) { at > known } else { true } }
+    for entry in mine.library.entries {
+        if later.contains(entry.id) { merged.library.put(entry.clone()) }
+    }
+    let kept = mine.library.by_id()
+    for (id, at) in later.entries() {
+        if !kept.contains(id) { let _ = merged.library.remove(id) }
+        merged.changed.insert(id.clone(), at)
+    }
+    merged
+}

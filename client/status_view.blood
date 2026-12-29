@@ -1,0 +1,42 @@
+/// The control that shows and changes the status of one game.
+namespace client
+
+/// The id of the button that opens the choice for an entry.
+pub fn status_button(entry_id: str) -> str { "status-$entry_id" }
+
+priv fn status_menu_id(status: Status) -> str { "statuses-${status.key()}" }
+
+/// The current status as a button that opens the choice. The browser runs the popover: Escape or a
+/// press outside closes it, and the focus returns to the button.
+pub fn status_control(entry: Entry) -> html.Html {
+    html"""
+        <button id="${status_button(entry.id)}" class="status" type="button" popovertarget="${status_menu_id(entry.status)}"
+            name="id" value="${entry.id}" aria-label="${status_label(entry.game.name, entry.status)}">${status_name(entry.status)}</button>
+        """
+}
+
+/// The choice for every tile with this status; which game it is about comes from the button.
+pub fn status_menu(current: Status) -> html.Html {
+    html"""
+        <div id="${status_menu_id(current)}" class="menu" popover role="group" aria-label="$STATUS">
+            <form data-event="setStatus"><input type="hidden" name="id">${status_choices(current)}</form>
+        </div>
+        """
+}
+
+/// For the card.
+pub fn status_form(entry: Entry) -> html.Html {
+    html"""
+        <form data-event="setStatus"><input type="hidden" name="id" value="${entry.id}">${status_choices(entry.status)}</form>
+        """
+}
+
+priv fn status_choices(current: Status) -> Vec<html.Html> { [choice_button(status, status == current) for status in STATUSES] }
+
+priv fn choice_button(status: Status, current: bool) -> html.Html {
+    let state = html.Attrs.new().aria("pressed", "$current")
+    if current { state = state.flag("autofocus") }
+    html"""
+        <button name="status" value="${status.key()}" $state>${status_name(status)}</button>
+        """
+}

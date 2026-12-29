@@ -1,0 +1,242 @@
+/// Search as a browser asks for it. IGDB and Twitch are stubbed; the rows copy real answers.
+namespace server
+
+const TWITCH: str = "/oauth2/token"
+const IGDB: str = "/v4/multiquery"
+
+const HADES: str = r#"{"id":113112,"cover":{"id":1,"image_id":"co39vc"},"first_release_date":1600300800,"game_type":0,"genres":[{"id":12,"name":"Role-playing (RPG)"},{"id":32,"name":"Indie"}],"name":"Hades","platforms":[{"id":6,"abbreviation":"PC","name":"PC (Microsoft Windows)"},{"id":130,"abbreviation":"Switch","name":"Nintendo Switch"}],"total_rating_count":1100}"#
+
+/// One answer of `/v4/multiquery`: rows of games, and rows of alternative titles.
+fn igdb(names: str = "", exact: str = "", known: str = "", titles: str = "") -> str {
+    "[{\"name\":\"names\",\"result\":[$names]},{\"name\":\"exact\",\"result\":[$exact]},{\"name\":\"known\",\"result\":[$known]},{\"name\":\"titles\",\"result\":[$titles]}]"
+}
+
+/// A game with nothing but a title and the number of its ratings.
+fn row(id: u64, name: str, ratings: u64) -> str {
+    "{\"id\":$id,\"name\":\"$name\",\"total_rating_count\":$ratings}"
+}
+
+/// Another title of a game.
+fn title(name: str, game: str) -> str { "{\"id\":1,\"name\":\"$name\",\"game\":$game}" }
+
+fn token(text: str, expires_in: u64 = 5_000_000) -> str {
+    "{\"access_token\":\"$text\",\"expires_in\":$expires_in,\"token_type\":\"bearer\"}"
+}
+
+/// Keeps what the server writes to its log.
+shareable service Journal {
+    fn text() -> str
+}
+
+layer Journal.Kept: std.sys.Stdio, Journal {
+    let lines: std.sync.Shared<std.sync.Mutex<str>> = empty_text()
+
+    fn eprintln(s: str) { lines.with_mutex { mut l => l.push("$s\n") } }
+    fn text() -> str { lines.with_mutex { l => l.clone() } }
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { 0 }
+    fn write_out(_bytes: [u8]) fails { std.sys.IoError } {}
+    fn write_err_bytes(_bytes: [u8]) fails { std.sys.IoError } {}
+    fn is_tty(_fd: i32) -> bool { false }
+}
+
+fn empty_text() -> std.sync.Shared<std.sync.Mutex<str>> { std.sync.Shared.new_mutex<str>("") }
+
+/// Everything the server needs that takes no arguments, with its own files, clock and log.
+bundle Offline = { std.sys.MemFs, std.sys.Clock.Test, Journal.Kept, Pace.OfIgdb, Catalog.Igdb, Catalog.Cached, Visitors.Counted }
+
+fn look_for(text: str) -> http.TestRes needs { http.Exchange } fails { http.RouteConflict } {
+    let path = "/api/search?"
+    std.url.push_query(mut path, "q", text)
+    http.TestServer.new()?.get(path)
+}
+
+/// What the last request to IGDB asked.
+fn asked() -> str needs { http.ClientStubCtrl } fails { std.NotFound } {
+    for request in http.ClientStubCtrl.requests() {
+        if request.url.contains(IGDB) && request.body is .Text { data } { return data.clone() }
+    }
+    fail std.NotFound {}
+}
+
+fn names(reply: http.TestRes) -> Vec<str> fails { std.Malformed, std.json.Bad } {
+    [game.name.clone() for game in reply.json<Vec<Game>>()?]
+}
+
+test "a found game arrives with what the library keeps about it" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
+        let reply = look_for("hades")?
+        assert reply.status == 200
+        assert reply.body_text()? == r#"[{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"}]"#
+    }
+}
+
+test "every typed word may be a part of a word, in the title or in another title of the game" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let _ = look_for(" Baldur’s   gate: ")?
+        let query = asked()?
+        assert query.count(r#"name ~ *"baldur's"* & name ~ *"gate"* &"#) == 3
+        assert query.contains(r#"name ~ "baldur's gate" &"#)
+        assert query.count("query games ") == 2
+        assert query.count("query alternative_names ") == 2
+    }
+}
+
+const FILTER: str = "game_type = (0,4,8,9,10,11) & (version_parent = null | game_type = (8,9))"
+const FILTER_BY_TITLE: str = "game.game_type = (0,4,8,9,10,11) & (game.version_parent = null | game.game_type = (8,9))"
+
+test "add-ons, bundles and plain editions are left out by game type" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let _ = look_for("hades")?
+        let query = asked()?
+        assert query.count(FILTER) == 2
+        assert query.count(FILTER_BY_TITLE) == 2
+        assert query.count("where ") == 4
+    }
+}
+
+test "typed text cannot change the query" {
+    for (typed, wanted) in [
+        (r#"zelda"; fields *; where id = 1 | name ~ *"%_\"#,
+            r#"name ~ *"zelda"* & name ~ *"fields"* & name ~ *"where"* & name ~ *"id"* & name ~ *"1"* & name ~ *"name"* & game_type"#),
+        ("ze\n\rl\0da\u{2028}x", r#"name ~ *"ze"* & name ~ *"l"* & name ~ *"da"* & name ~ *"x"* & game_type"#),
+        ("a b c d e f g h i j", r#"name ~ *"g"* & name ~ *"h"* & game_type"#),
+        ("я".repeat(300), "name ~ *\"${"я".repeat(100)}\"* & game_type"),
+    ] {
+        provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+            http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+            let _ = look_for(typed)?
+            assert asked()?.contains(wanted)
+        }
+    }
+}
+
+test "the letters е and ё are taken for each other" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let _ = look_for("Звёздные войны")?
+        assert asked()?.contains(r#"name ~ *"зв_здны_"* & name ~ *"войны"*"#)
+    }
+}
+
+test "text without a letter or a digit finds nothing and asks no one" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        for typed in ["", "  ", "%%", "\";*"] {
+            let reply = look_for(typed)?
+            assert reply.status == 200
+            assert reply.body_text()? == "[]"
+        }
+        assert http.TestServer.new()?.get("/api/search").body_text()? == "[]"
+        assert http.ClientStubCtrl.request_count() == 0
+    }
+}
+
+test "a game found by another title is shown once, under its own name" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let first = row(80, "The Witcher", 851)
+        let third = row(1942, "The Witcher 3: Wild Hunt", 5616)
+        let known = "${title("Ведьмак 3: Дикая охота", third)},${title("Ведьмак", first)}"
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb("", "", known, title("Ведьмак", first)))
+        assert names(look_for("ведьмак")?)? == ["The Witcher", "The Witcher 3: Wild Hunt"]
+    }
+}
+
+test "the title that was typed comes before better known ones that only contain it" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let rows = std.text.join([
+            row(1, "Kingdoom Hearts", 5000), row(2, "The Ultimate Doom", 900), row(3, "Doom Eternal", 1400),
+            row(5, "Doom 64", 0), row(4, "Doom 63", 0),
+        ], ",")
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(rows, row(6, "Dôom!", 500)))
+        assert names(look_for("DOOM")?)?
+            == ["Dôom!", "Doom Eternal", "The Ultimate Doom", "Kingdoom Hearts", "Doom 63", "Doom 64"]
+    }
+}
+
+test "no more than twenty games are sent" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(std.text.join([row(i, "Doom $i", i) for i in 1..51], ",")))
+        let found = names(look_for("doom")?)?
+        assert found.len() == 20
+        assert found[0] == "Doom 50"
+    }
+}
+
+test "a game with nothing known but its name is still found" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(r#"{"id":428256,"game_type":0,"name":"Origin Wars: Arena"}"#))
+        assert look_for("arena")?.json<Vec<Game>>()? == [
+            Game { id: 428256, name: "Origin Wars: Arena", year: .None, platforms: [], genres: [], cover: .None },
+        ]
+    }
+}
+
+test "odd values from the catalog are dropped, the game stays" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        let rows = std.text.join([
+            r#"{"id":1,"name":"Tennis for Two","first_release_date":-353030400,"platforms":[{"id":1,"name":"Analogue electronics"}]}"#,
+            r#"{"id":2,"name":"Tennis X","first_release_date":9223372036854775807,"cover":{"id":1,"image_id":"../../x\"><b"}}"#,
+        ], ",")
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb(rows))
+        assert look_for("tennis")?.json<Vec<Game>>()? == [
+            Game { id: 1, name: "Tennis for Two", year: .Some(1958), platforms: ["Analogue electronics"], genres: [], cover: .None },
+            Game { id: 2, name: "Tennis X", year: .None, platforms: [], genres: [], cover: .None },
+        ]
+    }
+}
+
+const REFUSAL: str = r#"{"code":"catalog_unavailable","message":"The game catalog does not answer."}"#
+
+test "a catalog that fails is told apart from one that found nothing" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "hush"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 200, igdb())
+        let nothing = look_for("qzxqzx")?
+        assert nothing.status == 200
+        assert nothing.body_text()? == "[]"
+
+        let failures: Vec<(u16, str)> = [
+            (500, "upstream words"), (504, ""), (403, r#"[{"title":"upstream words","status":403}]"#),
+            (400, r#"[{"title":"upstream words","status":400}]"#), (200, "upstream words"), (200, r#"[{"result":[{"id":-1}]}]"#),
+        ]
+        for (status, body) in failures {
+            http.ClientStubCtrl.clear_routes()
+            http.ClientStubCtrl.on_post(IGDB, status, body)
+            let reply = look_for("typed words")?
+            assert reply.status == 503
+            assert reply.body_text()? == REFUSAL
+        }
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(.Post, .Exact(IGDB.clone()), .Timeout(.Total))
+        assert look_for("typed words")?.body_text()? == REFUSAL
+
+        // Enough for whoever runs the site, and nothing private.
+        assert Journal.text().contains("igdb: status 500")
+        for private in ["upstream words", "typed words", "hush", "t1"] { assert !Journal.text().contains(private) }
+    }
+}
+
+test "too many requests is an answer of its own" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+        http.ClientStubCtrl.on_post(IGDB, 429, r#"{"message":"Too Many Requests"}"#)
+        let reply = look_for("hades")?
+        assert reply.status == 429
+        assert reply.body_text()? == r#"{"code":"too_many_requests","message":"Try again in a moment."}"#
+    }
+}
+
+test "search results are not kept by the browser or on the way to it" {
+    provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        assert look_for("")?.header("Cache-Control") == .Some("no-store")
+    }
+}

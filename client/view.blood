@@ -1,0 +1,160 @@
+/// The page. Elements that must survive an update carry a stable `id`.
+namespace client
+
+/// The element of web/index.html that holds the page.
+const PAGE: str = "app"
+const UNDO_BUTTON: str = "undo-button"
+
+pub fn page(app: App) -> html.Html {
+    let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
+    let (tools, body) = if app.shared is .Some(shared) {
+        (own_library(shared, app.library, app.blocked is .Some(_)), guest_page(app, shared))
+    } else if app.blocked is .Some(blocked) {
+        (html.Html.empty(), damaged_page(app, blocked))
+    } else {
+        (toolbar(app), editor(app))
+    }
+    html"""
+        <header id="bar"><h1>$TITLE</h1>$tools</header>
+        $recovered
+        $body
+        ${toast(app.notice)}
+        ${footer(app)}
+        """
+}
+
+priv fn footer(app: App) -> html.Html {
+    // An empty library says where it is kept by itself.
+    let is_editor = app.shared is .None && app.blocked is .None
+    let says_kept = is_editor && !(app.library.entries.is_empty() && app.open_playlist() is .None)
+    html"""
+        <footer id="credit" ${covered(app)}>
+            ${if says_kept { kept_here() } else { html.Html.empty() }}
+            ${credit()}
+        </footer>
+        """
+}
+
+/// The source of the game data. Its terms want it named wherever its data is shown.
+fn credit() -> html.Html {
+    html"""
+        <p class="credit">$CREDIT <a href="https://www.igdb.com">$CREDIT_SITE</a></p>
+        """
+}
+
+/// For what lies under the results of a search.
+priv fn covered(app: App) -> html.Attrs {
+    let attrs = html.Attrs.new()
+    if app.search.is_open() { attrs.flag("inert") } else { attrs }
+}
+
+priv fn kept_here() -> html.Html {
+    html"""
+        <p>$KEPT_HERE</p>
+        """
+}
+
+priv fn toolbar(app: App) -> html.Html {
+    let list = app.list()
+    html"""
+        ${navigation(list, app.filter)}
+        ${search_section(app.search, app.library, list, app.open_listed(), app.failed_covers)}
+        """
+}
+
+priv fn damaged_page(app: App, blocked: Blocked) -> html.Html {
+    html"""
+        ${blocked_page(blocked, app.library)}
+        ${backup_notice(app.library, app.loading)}
+        """
+}
+
+fn alert(text: str) -> html.Html {
+    html"""
+        <p role="alert">$text</p>
+        """
+}
+
+/// A number that counts when it changes; `id` is what it is recognised by.
+fn number(id: str, value: u64) -> html.Html {
+    html"""
+        <span data-number id="$id">$value</span>
+        """
+}
+
+/// A shared list, with what concerns the visitor's own on top.
+priv fn guest_page(app: App, shared: Shared) -> html.Html {
+    html"""
+        ${save_warning(app.saving)}
+        ${shared_page(shared, app.library, app.blocked is .Some(_), app.failed_covers)}
+        """
+}
+
+priv fn editor(app: App) -> html.Html {
+    let list = app.list()
+    // An open card covers the page and everything on it.
+    let warning = save_warning(app.saving)
+    let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
+    html"""
+        $over_page
+        <div id="desk" ${covered(app)}>
+            ${backup_notice(app.library, app.loading)}
+            ${list_head(app, list)}
+            ${if app.manual_open { manual_form(app.manual_errors) } else { html.Html.empty() }}
+            ${library_section(list, app.filter, app.open_listed(), if app.library.is_blank() { backup_field() } else { html.Html.empty() }, app.failed_covers)}
+        </div>
+        ${open_game(app, in_card)}
+        """
+}
+
+priv fn open_game(app: App, warning: html.Html) -> html.Html {
+    let .Some(id) = app.card else { return html.Html.empty() }
+    let .Some(entry) = app.library.get(id) else { return html.Html.empty() }
+    card(entry, playlist_choice(app.library, entry, app.error_in(CARD_PLAYLIST)), app.failed_covers, warning)
+}
+
+/// The status element is always there, because screen readers announce only changes inside it.
+priv fn toast(notice: Option<Notice>) -> html.Html {
+    let (text, action) = match notice {
+        .Some(.Added { name }) => (added_notice(name), html.Html.empty())
+        .Some(.AddedTo { name, playlist }) => (added_to_notice(name, playlist), html.Html.empty())
+        .Some(.TakenOut { name, playlist, .. }) => (taken_out_notice(name, playlist), undo_form())
+        .Some(.PlaylistDeleted { name, .. }) => (playlist_deleted_notice(name), undo_form())
+        .Some(.PlaylistDeletedElsewhere { name }) => (playlist_deleted_elsewhere_notice(name), html.Html.empty())
+        .Some(.PlaylistCreated { name }) => (playlist_created_notice(name), html.Html.empty())
+        .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
+        .Some(.Placed { name, place, count }) => (placed_notice(name, place, count), html.Html.empty())
+        .Some(.SharedAdded { added, .. }) => (shared_added_notice(added), undo_form())
+        .Some(.LinkCopied) => (LINK_COPIED, html.Html.empty())
+        .Some(.LinkRefused { link }) => (LINK_REFUSED, link_field(link))
+        .Some(.LinkTooLong { .. }) => (link_too_long(), file_form("downloadShared"))
+        .Some(.ListTooLong) => (LIST_TOO_LONG, file_form("downloadList"))
+        .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
+        .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
+        .Some(.ReadingFile) => (READING_FILE, busy())
+        .Some(.LoadingBackup) => (LOADING_BACKUP, busy())
+        .Some(.Loaded { .. }) => (BACKUP_LOADED, undo_form())
+        .Some(.NothingToLoad) => (NOTHING_TO_LOAD, html.Html.empty())
+        .Some(.StartedOver { .. }) => (STARTED_OVER, undo_form())
+        .Some(.DamageLeftOut) => (DAMAGE_LEFT_OUT, html.Html.empty())
+        _ => ("", html.Html.empty())
+    }
+    html"""
+        <div id="toast"><p id="status" role="status">$text</p>$action</div>
+        """
+}
+
+/// The message is about something that is still going on.
+priv fn busy() -> html.Html {
+    html"""
+        <span data-busy></span>
+        """
+}
+
+priv fn undo_form() -> html.Html {
+    html"""
+        <form id="undo" data-event="undo">
+            <button id="$UNDO_BUTTON" aria-describedby="status">$UNDO</button>
+        </form>
+        """
+}

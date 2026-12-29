@@ -1,0 +1,64 @@
+namespace client
+
+const VALUES: [str; 5] = ["want_to_play", "playing", "completed", "on_hold", "dropped"]
+const NAMES: [str; 5] = ["Want to play", "Playing", "Completed", "On hold", "Dropped"]
+
+/// Which statuses are marked as the current one in the menu that the tile opens.
+fn chosen(reply: Reply, id: str) -> str fails { std.NotFound } {
+    let tile = tile_of(reply, id)?
+    let from = tile.find("popovertarget=\"")? + 15
+    let menu = part(reply.html, "<div id=\"${tile[from..tile.find_from("\"", from)?]}\"", "</div>")?
+    std.text.join([v.clone() for v in VALUES if menu.contains("value=\"$v\" aria-pressed=\"true\"")], ",")
+}
+
+test "a new game is one to play" {
+    let app = opened(.None)
+    let reply = add(mut app, "a1", "Hades")
+    assert tile_of(reply, "a1")?.contains("data-status=\"want_to_play\"")
+    assert chosen(reply, "a1")? == "want_to_play"
+}
+
+test "a game takes any status from its tile, always exactly one, and keeps it" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = add(mut app, "a2", "Celeste")
+    for i in [1u64, 2, 3, 4, 0] {
+        let value = VALUES[i]
+        let reply = set_status(mut app, "a1", value)?
+        let next_visit = App.new()
+        let again = send(mut next_visit, .Opened { stored: .Some(saved_document(reply)?) })
+        for page in [reply.clone(), again] {
+            let tile = tile_of(page, "a1")?
+            assert tile.contains("data-status=\"$value\"")
+            assert tile.contains("aria-label=\"Status of Hades: ${NAMES[i]}\"")
+            assert chosen(page, "a1")? == value
+        }
+        assert tile_of(reply, "a2")?.contains("data-status=\"want_to_play\"")
+        assert reply.html.contains("Moved Hades to ${NAMES[i]}")
+    }
+}
+
+test "games saved before there were statuses are ones to play" {
+    for stored in ["{\"schema\":1,\"entries\":[{\"id\":\"a1\",\"name\":\"Hades\"}]}",
+                   "{\"schema\":2,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5}]}"] {
+        let app = App.new()
+        assert chosen(send(mut app, .Opened { stored: .Some(stored.clone()) }), "a1")? == "want_to_play"
+    }
+}
+
+test "a saved status nobody knows makes the list unreadable, and it is never overwritten" {
+    let app = App.new()
+    let stored = "{\"schema\":3,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5,\"status\":\"paused\"}]}"
+    let reply = send(mut app, .Opened { stored: .Some(stored) })
+    assert reply.html.contains("role=\"alert\"")
+    assert !is_saving(add(mut app, "a2", "Celeste"))
+}
+
+test "the status a game already has, and a status for an unknown game, change nothing" {
+    let app = opened(.None)
+    let before = add(mut app, "a1", "Hades")
+    for reply in [set_status(mut app, "a1", "want_to_play")?, set_status(mut app, "nope", "playing")?] {
+        assert reply.html == before.html
+        assert reply.commands.is_empty()
+    }
+}

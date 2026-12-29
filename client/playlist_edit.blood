@@ -1,0 +1,176 @@
+/// Working with playlists: which one is open, and what the visitor does to them.
+namespace client
+
+/// In UTF-16 units, because that is how `maxlength` counts.
+const NAME_LIMIT: u64 = 100
+
+/// Why a name was refused, and the field it was typed in.
+@derive(Eq, Show)
+pub struct NameError {
+    pub field: str
+    pub text: str
+}
+
+/// The games the page is about: those of the open playlist, or the whole library.
+fn App.list(app: App) -> Library {
+    if app.open_playlist() is .Some(playlist) { app.library.part(playlist) } else { app.library.clone() }
+}
+
+fn App.open_playlist(app: App) -> Option<Playlist> {
+    let .Some(id) = app.playlist else { return .None }
+    app.library.playlist(id)
+}
+
+fn App.open_listed(app: App) -> Option<Listed> {
+    let .Some(playlist) = app.open_playlist() else { return .None }
+    .Some(playlist.listed(app.playlist ?? ""))
+}
+
+/// Shows the whole library. Any list opens with all of its games.
+fn App.show_library(mut app: App) -> Vec<Command> {
+    app.playlist = .None
+    app.filter = .All
+    app.renaming = false
+    app.name_error = .None
+    [.ScrollToTop]
+}
+
+fn App.show_playlist(mut app: App, id: str) -> Vec<Command> {
+    if app.library.playlist(id) is .None || app.playlist == .Some(id.clone()) { return [] }
+    let commands = app.show_library()
+    app.playlist = .Some(id.clone())
+    commands
+}
+
+/// The name as it will be kept; empty if nothing is left of it.
+fn playlist_name(typed: str) -> str { clip(typed.trim(), NAME_LIMIT).trim() }
+
+fn is_same_name(a: str, b: str) -> bool { std.text.lower(a) == std.text.lower(b) }
+
+/// Checks a name before it is kept. `own` is the id of the playlist it is for, if that exists already.
+priv fn App.read_name(app: App, typed: str, own: str) -> std.Result<str, str> {
+    let name = playlist_name(typed)
+    if name.is_empty() { return .Err(NAME_ERROR) }
+    for other in app.library.listed() {
+        if other.id != own && is_same_name(other.name, name) { return .Err(NAME_TAKEN) }
+    }
+    .Ok(name)
+}
+
+fn App.error_in(app: App, field: str) -> Option<str> {
+    if app.name_error is .Some(error) && error.field == field { .Some(error.text.clone()) } else { .None }
+}
+
+priv fn App.refuse_name(mut app: App, field: str, text: str) -> Vec<Command> {
+    app.name_error = .Some(NameError { field: field.clone(), text: text.clone() })
+    [.Focus { id: field.clone() }]
+}
+
+/// `game` is the one whose card it is created in; it goes into the playlist at once.
+fn App.create_playlist(mut app: App, typed: str, game: str, context: Context) -> Vec<Command> {
+    let in_card = !game.is_empty()
+    let field = if in_card { CARD_PLAYLIST } else { NEW_PLAYLIST }
+    match app.read_name(typed, "") {
+        .Err(reason) => app.refuse_name(field, reason)
+        .Ok(name) => {
+            app.name_error = .None
+            let id = context.new_id.clone()
+            let playlist = Playlist.new(name.clone(), context.now)
+            if app.library.get(game) is .Some(_) { playlist.add(game, context.now) }
+            app.library.playlists.insert(id.clone(), playlist)
+            let commands: Vec<Command> = [.Fill { id: field.clone(), text: "" }]
+            if in_card {
+                commands.push(.Focus { id: field.clone() })
+            } else {
+                app.notice = .Some(.PlaylistCreated { name })
+                commands.append_move(app.show_playlist(id))
+                commands.push(.Focus { id: LISTS_TOGGLE })
+            }
+            commands
+        }
+    }
+}
+
+fn App.start_rename(mut app: App) -> Vec<Command> {
+    let .Some(playlist) = app.open_playlist() else { return [] }
+    app.renaming = true
+    app.name_error = .None
+    [.Fill { id: RENAME_FIELD, text: playlist.title.text }, .Focus { id: RENAME_FIELD }]
+}
+
+fn App.stop_rename(mut app: App) -> Vec<Command> {
+    app.renaming = false
+    app.name_error = .None
+    [.Focus { id: LISTS_TOGGLE }]
+}
+
+fn App.rename_playlist(mut app: App, id: str, typed: str, now: u64) -> Vec<Command> {
+    if app.library.playlist(id) is .None { return [] }
+    match app.read_name(typed, id) {
+        .Err(reason) => app.refuse_name(RENAME_FIELD, reason)
+        .Ok(name) => {
+            app.library.playlists.modify(id) { mut playlist => playlist.rename(name, now) }
+            app.notice = .None
+            app.stop_rename()
+        }
+    }
+}
+
+fn App.delete_playlist(mut app: App, id: str, now: u64) -> Vec<Command> {
+    let .Some(playlist) = app.library.playlist(id) else { return [] }
+    app.library.playlists.modify(id) { mut playlist => playlist.set_deleted(true, now) }
+    app.notice = .Some(.PlaylistDeleted { id: id.clone(), name: playlist.title.text })
+    if app.playlist == .Some(id.clone()) { let _ = app.show_library() }
+    // The button that had the focus went away with the playlist.
+    [.Focus { id: UNDO_BUTTON }]
+}
+
+fn App.undo_delete(mut app: App, id: str, now: u64) -> Vec<Command> {
+    app.library.playlists.modify(id) { mut playlist => playlist.set_deleted(false, now) }
+    let _ = app.show_playlist(id)
+    [.Focus { id: LISTS_TOGGLE }]
+}
+
+fn App.set_in_playlist(mut app: App, id: str, playlist_id: str, included: bool, now: u64) -> Vec<Command> {
+    let .Some(entry) = app.library.get(id) else { return [] }
+    let .Some(playlist) = app.library.playlist(playlist_id) else { return [] }
+    if included {
+        // Ticked again right after it was unticked: that takes the mistake back, the place in the list included.
+        if app.notice is .Some(.TakenOut { out, .. }) && out.id == id && out.playlist == playlist_id {
+            app.put_back(out.clone(), now)
+            app.notice = .None
+        }
+        app.library.playlists.modify(playlist_id) { mut playlist => playlist.add(id, now) }
+        return []
+    }
+    let .Some(added_at) = playlist.added_at(id) else { return [] }
+    app.library.playlists.modify(playlist_id) { mut playlist => playlist.set_added_at(id, .None, now) }
+    let out = TakenOut { id: id.clone(), playlist: playlist_id.clone(), added_at }
+    app.notice = .Some(.TakenOut { out, name: entry.game.name, playlist: playlist.title.text })
+    // The button that had the focus went away with the game, unless it is the one in the card.
+    if app.card is .None { [.Focus { id: UNDO_BUTTON }] } else { [] }
+}
+
+priv fn App.put_back(mut app: App, out: TakenOut, now: u64) {
+    let _ = app.library.playlists.modify(out.playlist) { mut playlist =>
+        if !playlist.has(out.id) { playlist.set_added_at(out.id, .Some(out.added_at), now) }
+    }
+}
+
+fn App.undo_take_out(mut app: App, out: TakenOut, now: u64) -> Vec<Command> {
+    app.put_back(out, now)
+    let _ = app.show_playlist(out.playlist)
+    if app.library.get(out.id) is .Some(entry) { app.reveal(entry) }
+    [.Focus { id: remove_button(out.id) }]
+}
+
+/// Goes back to the library when another tab has deleted the playlist that was open `before`.
+fn App.keep_playlist(mut app: App, move before: Option<Playlist>) -> Vec<Command> {
+    let .Some(playlist) = before else { return [] }
+    if app.open_playlist() is .Some(_) { return [] }
+    let renaming = app.renaming
+    let _ = app.show_library()
+    app.notice = .Some(.PlaylistDeletedElsewhere { name: playlist.title.text })
+    // The field that had the focus went away with the playlist.
+    if renaming { [.Focus { id: LISTS_TOGGLE }] } else { [] }
+}

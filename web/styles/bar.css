@@ -1,0 +1,50 @@
+/* The top of the page: its name, the navigation, the search. */
+#bar { align-items: center; column-gap: var(--space-5); display: flex; flex-wrap: wrap; min-height: var(--bar); padding: 0 var(--gutter); position: sticky; top: 0; z-index: var(--layer-bar); }
+/* Covers pass under it, but not under its text. */
+#bar::before { background: linear-gradient(var(--wall) calc(100% - 36px), transparent); content: ""; inset: 0 0 -28px; opacity: 0; pointer-events: none; position: absolute; z-index: -1; }
+#bar[data-motion-stuck]::before { opacity: 0.94; }
+h1 { font: 800 1.125rem/var(--touch) var(--font-name); font-stretch: 130%; }
+
+#navigation ul { column-gap: 22px; display: flex; flex-wrap: wrap; }
+#navigation button { color: var(--text-dim); min-height: var(--touch); white-space: nowrap; }
+#navigation [aria-pressed=true] { color: var(--lamp); }
+[data-number] { display: inline-block; font-size: 0.8125em; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { #navigation button:hover { color: var(--text); } }
+
+/* The way back from a shared list. */
+#bar #leave-shared { margin-inline-start: auto; }
+#leave-shared { align-items: center; display: flex; font-weight: 650; gap: 6px; min-height: var(--touch); text-decoration-thickness: 1px; }
+
+/* Only for a narrow page. */
+#views-toggle { display: none; }
+
+@media (min-width: 48em) {
+  /* Not a popover here, but part of the bar. */
+  #navigation #views-toggle:has(+ :popover-open) { color: transparent; }
+  #views { background: none; border: 0; color: inherit; display: block; inset: auto; margin: 0; overflow: visible; padding: 0; position: static; width: auto; }
+}
+@media (min-width: 48em) and (max-width: 66em) {
+  #bar { align-content: center; }
+  #navigation { order: 1; flex: 1 0 100%; }
+}
+@media (max-width: 47.99em) {
+  #bar { column-gap: 14px; }
+  h1 { font-size: 1rem; }
+
+  /* The navigation is a line at the thumb: the filter on, and behind it all the others. */
+  #navigation { inset: auto 0 0; pointer-events: none; position: fixed; }
+  #navigation > * { pointer-events: auto; }
+  /* Nothing to choose from while the results are over the wall. */
+  #bar:has([data-open]) #navigation { display: none; }
+  #views-toggle { align-items: baseline; background: linear-gradient(transparent, var(--wall) 28px); display: flex; gap: 6px; padding: 32px 18px max(18px, env(safe-area-inset-bottom)); width: 100%; }
+  #navigation #views-toggle { color: var(--lamp); font: 700 1.625rem/1.1 var(--font-name); }
+  #navigation [data-number] { font: 600 1rem/1 var(--font-text); }
+  #views-toggle::after { align-self: center; border: solid; border-width: 2px 0 0 2px; content: ""; height: 11px; margin: 6px 4px 0 auto; rotate: 45deg; width: 11px; }
+  #navigation #views-toggle:has(+ :popover-open) { color: transparent; }
+  #views { background: rgb(0 0 0 / 0.93); border: 0; color: inherit; height: 100dvh; inset: 0; margin: 0; max-height: none; max-width: none; padding: 0 18px max(24px, env(safe-area-inset-bottom)); width: 100%; }
+  #views:popover-open { display: flex; }
+  /* At the bottom, but the first ones stay in reach on a low screen. */
+  #views ul { flex-direction: column; flex-wrap: nowrap; margin-top: auto; }
+  #navigation #views button { color: var(--text); font: 700 1.875rem/1.1 var(--font-name); font-stretch: 90%; min-height: 48px; text-align: start; }
+  #navigation #views [aria-pressed=true] { color: var(--lamp); }
+}

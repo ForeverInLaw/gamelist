@@ -1,0 +1,370 @@
+namespace client
+
+/// The new playlist is open afterwards.
+fn create(mut app: App, id: str, name: str) -> Reply { send(mut app, .CreatePlaylist { name: name.clone() }, id) }
+
+fn open_playlist(mut app: App, id: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"openPlaylist\",\"id\":\"$id\"}")?
+}
+
+fn show_library(mut app: App) -> Reply fails { std.json.Bad } { press(mut app, "{\"type\":\"showLibrary\"}")? }
+
+/// The playlists as the navigation lists them, for example "Co-op 2, Solo 0". The open one is in brackets.
+fn playlists(reply: Reply) -> str {
+    let found: Vec<str> = []
+    let from = 0u64
+    loop {
+        let at = reply.html.find_from("<button id=\"open-playlist-", from) ?? break
+        let name = (reply.html.find_from(">", at) ?? at) + 1
+        let count = reply.html.find_from(" <span", name) ?? name
+        from = reply.html.find_from("</span>", count) ?? count
+        let words = "${reply.html[name..count]} ${reply.html[(reply.html.find_from(">", count) ?? count) + 1..from]}"
+        let open = reply.html[at..name].contains("aria-pressed=\"true\"")
+        found.push(if open { "[$words]" } else { words })
+    }
+    std.text.join(found, ", ")
+}
+
+test "a new playlist opens, is empty and says what to do, and leaves the library as it is" {
+    let app = library_of(["Hades"])
+    let reply = create(mut app, "p1", "  Co-op with friends ")
+    assert playlists(reply) == "[Co-op with friends 0]"
+    assert reply.html.contains("This playlist is empty")
+    assert !reply.html.contains("<ul id=\"library\"")
+    assert reply.html.contains("Created Co-op with friends")
+    assert reply.commands.contains(.Focus { id: "lists-toggle" })
+    assert shown(show_library(mut app)?) == "a1"
+    assert playlists(show_library(mut app)?) == "Co-op with friends 0"
+}
+
+fn rename(mut app: App, id: str, name: str) -> Reply {
+    send(mut app, .RenamePlaylist { id: id.clone(), name: name.clone() })
+}
+
+fn delete(mut app: App, id: str) -> Reply { send(mut app, .DeletePlaylist { id: id.clone() }) }
+
+test "a name that is empty or taken is refused with a reason next to the field" {
+    let app = opened(.None)
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = create(mut app, "p2", "Solo")
+    for (name, reason) in [("", "Enter a name."), ("  ", "Enter a name."), ("Co-op", NAME_TAKEN), (" co-OP ", NAME_TAKEN)] {
+        let reply = create(mut app, "p3", name)
+        assert reply.html.contains("<p id=\"new-playlist-error\">$reason</p>")
+        assert reply.commands == [.Focus { id: "new-playlist" }]
+        assert playlists(reply) == "Co-op 0, [Solo 0]"
+    }
+    for (name, reason) in [(" ", "Enter a name."), ("co-op", NAME_TAKEN)] {
+        let _ = send(mut app, .StartRename)
+        let reply = rename(mut app, "p2", name)
+        assert reply.html.contains("<p id=\"playlist-name-error\">$reason</p>")
+        assert !reply.html.contains("new-playlist-error")
+        assert reply.commands == [.Focus { id: "playlist-name" }]
+        assert playlists(reply) == "Co-op 0, [Solo 0]"
+    }
+    assert !create(mut app, "p3", "Later").html.contains("-error")
+}
+
+test "a name is cut to 100 characters and is shown as text" {
+    let app = opened(.None)
+    let long = std.text.repeat("я", 99)
+    assert playlists(create(mut app, "p1", "$long and more")) == "[$long 0]"
+    let reply = create(mut app, "p2", "<b>\"&")
+    assert reply.html.contains("&lt;b&gt;&quot;&amp;")
+    assert !reply.html.contains("<b>")
+}
+
+test "an open playlist is renamed, starting from the name it has" {
+    let app = opened(.None)
+    let _ = create(mut app, "p1", "Co-op")
+    let start = press(mut app, "{\"type\":\"startRename\"}")?
+    assert start.html.contains("data-event=\"renamePlaylist\"")
+    assert start.commands == [.Fill { id: "playlist-name", text: "Co-op" }, .Focus { id: "playlist-name" }]
+    let reply = rename(mut app, "p1", "co-op")
+    assert playlists(reply) == "[co-op 0]"
+    assert !reply.html.contains("renamePlaylist")
+    assert reply.commands[1..] == [.Focus { id: "lists-toggle" }]
+    assert playlists(show_library(mut opened(.Some(saved_document(reply)?)))?) == "co-op 0"
+
+    let _ = send(mut app, .StartRename)
+    let cancelled = press(mut app, "{\"type\":\"cancelRename\"}")?
+    assert !cancelled.html.contains("renamePlaylist")
+    assert cancelled.commands == [.Focus { id: "lists-toggle" }]
+}
+
+test "a deleted playlist goes at once, its games stay, and undo brings all of it back" {
+    let app = library_of(["Hades", "Celeste"])
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = create(mut app, "p2", "Solo")
+    let _ = add(mut app, "b1", "Portal")
+    let before = add(mut app, "b2", "Doom")
+    assert playlists(before) == "Co-op 0, [Solo 2]"
+    let reply = delete(mut app, "p2")
+    assert playlists(reply) == "Co-op 0"
+    assert shown(reply) == "b2 b1 a2 a1"
+    assert reply.html.contains("Deleted Solo")
+    assert reply.commands[1..] == [.Focus { id: "undo-button" }]
+    assert playlists(show_library(mut opened(.Some(saved_document(reply)?)))?) == "Co-op 0"
+
+    let undone = send(mut app, .Undo)
+    assert playlists(undone) == "Co-op 0, [Solo 2]"
+    assert shown(undone) == "b2 b1"
+    assert undone.commands[1..] == [.Focus { id: "lists-toggle" }]
+}
+
+test "the name of a deleted playlist does not stay in the browser for good" {
+    let app = opened(.None)
+    let _ = create(mut app, "p1", "Secret")
+    let next = opened(.Some(saved_document(delete(mut app, "p1"))?))
+    let document = saved_document(add(mut next, "a1", "Hades"))?
+    assert !document.contains("Secret")
+    assert playlists(next_reply(document)) == ""
+}
+
+fn next_reply(document: str) -> Reply {
+    let app = App.new()
+    send(mut app, .Opened { stored: .Some(document.clone()) })
+}
+
+/// The event of a choice in the card, or of the button in a playlist, which only takes out.
+fn choose(mut app: App, game: str, playlist: str, on: bool) -> Reply fails { std.json.Bad } {
+    let checked = if on { ",\"included\":\"on\"" } else { "" }
+    press(mut app, "{\"type\":\"setInPlaylist\",\"id\":\"$game\",\"playlist\":\"$playlist\"$checked}")?
+}
+
+/// The playlists as the card offers them, for example "p1 on, p2 off".
+fn choices(reply: Reply) -> str {
+    let card = card_in(reply.html)
+    let found: Vec<str> = []
+    let from = 0u64
+    loop {
+        let at = card.find_from("id=\"in-playlist-", from) ?? break
+        from = card.find_from(">", at) ?? card.len()
+        let on = card[at..from].contains(" checked")
+        found.push("${card[at + 16..at + 18]} ${if on { "on" } else { "off" }}")
+    }
+    std.text.join(found, ", ")
+}
+
+test "a game goes into several playlists and out of any of them in its card, and stays as it is" {
+    let app = library_of(["Hades"])
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = create(mut app, "p2", "Solo")
+    let _ = show_library(mut app)?
+    let _ = rate(mut app, "a1", "9")?
+    let tile = tile_of(set_status(mut app, "a1", "playing")?, "a1")?
+    assert choices(open_card(mut app, "a1")?) == "p1 off, p2 off"
+    let _ = choose(mut app, "a1", "p1", true)?
+    let both = choose(mut app, "a1", "p2", true)?
+    assert choices(both) == "p1 on, p2 on"
+    assert playlists(both) == "Co-op 1, Solo 1"
+    assert !is_saving(choose(mut app, "a1", "p2", true)?)
+    let one = choose(mut app, "a1", "p1", false)?
+    assert choices(one) == "p1 off, p2 on"
+    assert playlists(one) == "Co-op 0, Solo 1"
+    assert tile_of(one, "a1")? == tile
+    assert tile_of(open_playlist(mut app, "p2")?, "a1")?.contains("data-status=\"playing\"")
+}
+
+test "a playlist is created in the card with the game in it, and the next one can follow" {
+    let app = library_of(["Hades"])
+    let _ = open_card(mut app, "a1")?
+    let reply = send(mut app, .CreatePlaylist { name: "Co-op", game: "a1" }, "p1")
+    assert choices(reply) == "p1 on"
+    assert playlists(reply) == "Co-op 1"
+    assert reply.commands[1..] == [.Fill { id: "card-playlist", text: "" }, .Focus { id: "card-playlist" }]
+    let refused = send(mut app, .CreatePlaylist { name: "Co-op", game: "a1" }, "p2")
+    assert card_in(refused.html).contains("<p id=\"card-playlist-error\">")
+    assert !refused.html.contains("new-playlist-error")
+    assert refused.commands == [.Focus { id: "card-playlist" }]
+    let _ = send(mut app, .CloseCard)
+    assert !open_card(mut app, "a1")?.html.contains("card-playlist-error")
+}
+
+test "a game added while a playlist is open is in it and in the library as one to play, however it is added" {
+    let app = found(DOOM)
+    let _ = create(mut app, "p1", "Co-op")
+    let typed = add(mut app, "a1", "Hades")
+    let picked = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    assert picked.html.contains("Added Doom to Co-op")
+    assert shown(typed) == "a1"
+    assert shown(picked) == "ca a1"
+    let library = show_library(mut app)?
+    assert shown(library) == "ca a1"
+    for id in ["a1", "catalog-7351"] { assert tile_of(library, id)?.contains("data-status=\"want_to_play\"") }
+    assert playlists(library) == "Co-op 2"
+}
+
+test "a found game that is in the library but not in the open playlist can be added to it, and keeps its status" {
+    let app = found(DOOM)
+    let _ = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    let _ = set_status(mut app, "catalog-7351", "completed")?
+    let reply = create(mut app, "p1", "Co-op")
+    assert !result_of(reply, 7351)?.contains("aria-disabled")
+    let _ = filter_by(mut app, "playing")?
+    let _ = look_for(mut app, "doom", "q2")
+    let _ = answered(mut app, "[$DOOM]", 200, "q2")
+    let added = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    assert result_of(added, 7351)?.contains("In playlist")
+    assert tile_of(added, "catalog-7351")?.contains("data-status=\"completed\"")
+    assert !is_saving(press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?)
+}
+
+test "a game taken out of the open playlist stays in the library, and undo puts it back in its place" {
+    let app = playlist_of_three()
+    let reply = choose(mut app, "a2", "p1", false)?
+    assert shown(reply) == "a3 a1"
+    assert reply.html.contains("Removed Two from Co-op")
+    assert reply.commands[1..] == [.Focus { id: "undo-button" }]
+    assert shown(show_library(mut app)?) == "a3 a2 a1"
+    let undone = send(mut app, .Undo)
+    assert shown(undone) == "a3 a2 a1"
+    assert playlists(undone) == "[Co-op 3]"
+    assert undone.commands[1..] == [.Focus { id: "remove-a2" }]
+    assert shown(sort_by(mut app, "manual")?) == "a3 a2 a1"
+}
+
+/// One, Two and Three are in the open playlist p1.
+fn playlist_of_three() -> App {
+    let app = opened(.None)
+    let _ = create(mut app, "p1", "Co-op")
+    for (id, name) in [("a1", "One"), ("a2", "Two"), ("a3", "Three")] { let _ = add(mut app, id, name) }
+    app
+}
+
+test "a game removed from the library leaves every playlist, and undo returns it to its place in each" {
+    let app = playlist_of_three()
+    let _ = create(mut app, "p2", "Solo")
+    for id in ["a1", "a2", "a3"] { let _ = choose(mut app, id, "p2", true)? }
+    let _ = sort_by(mut app, "manual")?
+    let _ = drop_game(mut app, "a2", "before", "a3")?
+    let _ = open_card(mut app, "a2")?
+    let reply = remove(mut app, "a2")
+    assert shown(reply) == "a3 a1"
+    assert playlists(reply) == "Co-op 2, [Solo 2]"
+    let undone = send(mut app, .Undo)
+    assert shown(undone) == "a2 a3 a1"
+    assert playlists(undone) == "Co-op 3, [Solo 3]"
+    assert shown(open_playlist(mut app, "p1")?) == "a3 a2 a1"
+}
+
+test "a game that was removed and is found again is not back in its old playlists" {
+    let app = found(DOOM)
+    let _ = create(mut app, "p1", "Co-op")
+    let add_doom = "{\"type\":\"addFoundGame\",\"id\":\"7351\"}"
+    let _ = press(mut app, add_doom)?
+    let _ = remove(mut app, "catalog-7351")
+    let _ = show_library(mut app)?
+    let again = press(mut app, add_doom)?
+    assert shown(again) == "ca"
+    assert playlists(again) == "Co-op 0"
+}
+
+test "undo shows what it brought back" {
+    let app = playlist_of_three()
+    let _ = add(mut app, "a4", "Four")
+    let _ = show_library(mut app)?
+    let _ = add(mut app, "b1", "Hades")
+    let _ = remove(mut app, "b1")
+    let _ = open_playlist(mut app, "p1")?
+    let undone = send(mut app, .Undo)
+    assert playlists(undone) == "Co-op 4"
+    assert undone.commands[1..] == [.Focus { id: "remove-b1" }]
+
+    let _ = open_playlist(mut app, "p1")?
+    let _ = choose(mut app, "a4", "p1", false)?
+    let _ = show_library(mut app)?
+    assert playlists(send(mut app, .Undo)) == "[Co-op 4]"
+}
+
+test "every playlist and the library have a sort and a manual order of their own, there at the next visit" {
+    let app = playlist_of_three()
+    let _ = sort_by(mut app, "manual")?
+    assert shown(move_game(mut app, "a1", "first")?) == "a1 a3 a2"
+    let _ = create(mut app, "p2", "Solo")
+    for id in ["a3", "a1", "a2"] { let _ = choose(mut app, id, "p2", true)? }
+    let _ = sort_by(mut app, "manual")?
+    assert shown(drop_game(mut app, "a3", "before", "a2")?) == "a3 a2 a1"
+    assert shown(sort_by(mut app, "title")?) == "a1 a3 a2"
+    assert shown(show_library(mut app)?) == "a3 a2 a1"
+    let _ = sort_by(mut app, "manual")?
+    let last = drop_game(mut app, "a3", "after", "a1")?
+    assert shown(last) == "a2 a1 a3"
+
+    let next = opened(.Some(saved_document(last)?))
+    assert shown(show_library(mut next)?) == "a2 a1 a3"
+    let one = open_playlist(mut next, "p1")?
+    assert one.html.contains("value=\"manual\" checked")
+    assert shown(one) == "a1 a3 a2"
+    let two = open_playlist(mut next, "p2")?
+    assert two.html.contains("value=\"title\" checked")
+    assert shown(two) == "a1 a3 a2"
+    assert shown(sort_by(mut next, "manual")?) == "a3 a2 a1"
+}
+
+test "recently added goes by when a game came into the playlist" {
+    let app = library_of(["One", "Two", "Three"])
+    let _ = create(mut app, "p1", "Co-op")
+    for (id, at) in [("a3", 1u64), ("a1", 2), ("a2", 3)] {
+        let context = Context { new_id: "unused", now: 1_700_000_000_000 + at }
+        let _ = app.step(.SetInPlaylist { id: id.clone(), playlist: "p1", included: "on" }, context)
+    }
+    assert shown(open_playlist(mut app, "p1")?) == "a2 a1 a3"
+}
+
+test "statuses filter and count the games of the open playlist, and another list starts with all of its games" {
+    let app = library_of_four()?
+    let _ = create(mut app, "p1", "Co-op")
+    for id in ["a1", "a2"] { let _ = choose(mut app, id, "p1", true)? }
+    let playing = filter_by(mut app, "playing")?
+    assert shown(playing) == "a2"
+    assert counts(playing)? == "2 0 [1] 1 0 0"
+    assert filter_by(mut app, "dropped")?.html.contains("No games in this playlist are Dropped.")
+    let library = show_library(mut app)?
+    assert shown(library) == "a4 a3 a2 a1"
+    assert counts(library)? == "[4] 1 2 1 0 0"
+    let _ = filter_by(mut app, "playing")?
+    assert counts(open_playlist(mut app, "p1")?)? == "[2] 0 1 1 0 0"
+}
+
+test "a game taken out in its card passes the focus to the one that was next to it" {
+    let app = playlist_of_three()
+    let _ = open_card(mut app, "a2")?
+    let reply = choose(mut app, "a2", "p1", false)?
+    assert choices(reply) == "p1 off"
+    assert reply.commands.len() == 1
+    assert send(mut app, .CloseCard).commands == [.Focus { id: "cover-a1" }]
+}
+
+test "a playlist unticked by mistake is ticked again with the game in its old place, or undone after the card" {
+    let app = playlist_of_three()
+    let _ = open_card(mut app, "a2")?
+    let _ = choose(mut app, "a2", "p1", false)?
+    let ticked = choose(mut app, "a2", "p1", true)?
+    assert shown(ticked) == "a3 a2 a1"
+    assert !ticked.html.contains("undo-button")
+    let _ = sort_by(mut app, "manual")?
+    assert shown(choose(mut app, "a2", "p1", false)?) == "a3 a1"
+    let _ = send(mut app, .CloseCard)
+    assert shown(send(mut app, .Undo)) == "a3 a2 a1"
+}
+
+test "a new visit starts with the whole library" {
+    let app = playlist_of_three()
+    let next = next_reply(saved_document(add(mut app, "a4", "Four"))?)
+    assert playlists(next) == "Co-op 4"
+    assert next.html.contains("id=\"show-library\" aria-pressed=\"true\"")
+}
+
+test "events about a playlist or a game that is not there change nothing" {
+    let app = playlist_of_three()
+    let _ = show_library(mut app)?
+    let before = delete(mut app, "p1")
+    let again = send(mut app, .OpenPlaylist { id: "p1" })
+    for event in [Event.RenamePlaylist { id: "p1", name: "New" }, Event.DeletePlaylist { id: "p1" }, Event.StartRename,
+                  Event.SetInPlaylist { id: "a1", playlist: "p1", included: "on" }, Event.OpenPlaylist { id: "nope" }] {
+        let reply = send(mut app, event.clone())
+        assert reply.html == before.html
+        assert reply.commands.is_empty()
+    }
+    assert again.html == before.html
+}

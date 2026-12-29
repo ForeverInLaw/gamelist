@@ -1,0 +1,107 @@
+/// The search field, and what was found, over the page.
+namespace client
+
+const SEARCH_FORM: str = "search-form"
+const SEARCH_FIELD: str = "search-field"
+/// As many as fit on a screen, more or less.
+priv const BLANKS: u64 = 12
+
+/// `list` is what the found games are added to: the open `playlist`, or else the whole `library`.
+pub fn search_section(search: Search, library: Library, list: Library, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
+    let open = search.is_open()
+    let panel = html.Attrs.new()
+    if open { panel = panel.flag("data-open").set("data-escape", "closeSearch") }
+    html"""
+        <search id="search" $panel>
+            <form id="$SEARCH_FORM" data-event="search" data-autosend>
+                <label for="$SEARCH_FIELD">$SEARCH</label>
+                <input id="$SEARCH_FIELD" type="search" name="text" placeholder="$SEARCH_HINT" autocomplete="off" maxlength="100" enterkeyhint="search">
+            </form>
+            <div id="found">
+                <div id="found-head">
+                    ${if open { results_heading() } else { html.Html.empty() }}
+                    <p id="search-status" aria-live="polite">${search.summary()}</p>
+                    ${if open { leave_controls(list, list_name(playlist)) } else { html.Html.empty() }}
+                </div>
+                ${results(search, library, list, playlist, failed_covers)}
+                ${if open { credit() } else { html.Html.empty() }}
+            </div>
+        </search>
+        """
+}
+
+/// Seen only by screen readers: the field above says the same to the eye.
+priv fn results_heading() -> html.Html {
+    html"""
+        <h2>$RESULTS</h2>
+        """
+}
+
+/// Where the added games go, and the way back there.
+priv fn leave_controls(list: Library, name: str) -> html.Html {
+    html"""
+        <p id="search-target" data-target>${number("count-target", list.entries.len())} ${in_list(name)}</p>
+        <form data-event="closeSearch"><button>$CLOSE</button></form>
+        """
+}
+
+/// What to announce about the search.
+priv fn Search.summary(search: Search) -> str { if search.waiting is .Some(_) { SEARCHING } else { search.outcome.text() } }
+
+priv fn Outcome.text(outcome: Outcome) -> str {
+    match outcome {
+        .Blank => ""
+        .Found { games } => found_notice(games.len())
+        .Failed(.Busy) => SEARCH_BUSY
+        .Failed(.Unavailable) => SEARCH_UNAVAILABLE
+    }
+}
+
+/// The last games stay until others are found.
+priv fn results(search: Search, library: Library, list: Library, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
+    if search.outcome is .Found { games } {
+        if !games.is_empty() {
+            let items = [result(game, held(game, library, list, playlist), failed_covers) for game in games]
+            return html"""
+                <ul id="results" class="posters" data-wall aria-label="$RESULTS">$items</ul>
+                <div id="not-found"><p>$NOT_FOUND</p>${name_by_hand_form(html.Attrs.new())}</div>
+                """
+        }
+    }
+    if search.waiting is .Some(_) {
+        return html"""
+            <ul id="results" class="posters" data-wall>${[blank_poster("blank-$at") for at in 0..BLANKS]}</ul>
+            """
+    }
+    match search.outcome {
+        .Blank => html.Html.empty()
+        .Found { .. } => empty(search.outcome.text(), "", html"""
+            <div>${name_by_hand_form(html.Attrs.new().set("class", "main-button"))}</div>
+            """)
+        .Failed(_) => empty(search.outcome.text(), "", html"""
+            <div>
+                <button id="search-again" class="main-button" form="$SEARCH_FORM">$TRY_AGAIN</button>
+                ${name_by_hand_form(html.Attrs.new())}
+            </div>
+            """)
+    }
+}
+
+priv fn name_by_hand_form(button: html.Attrs) -> html.Html {
+    html"""
+        <form id="name-by-hand" data-event="nameByHand"><button $button>$NAME_BY_HAND</button></form>
+        """
+}
+
+priv fn held(game: Game, library: Library, list: Library, playlist: Option<Listed>) -> Held {
+    if list.knows(game) { return Held.Here { place: if playlist is .None { IN_LIBRARY } else { IN_PLAYLIST } } }
+    if library.knows(game) { Held.Elsewhere } else { Held.Nowhere }
+}
+
+priv fn result(game: Game, held: Held, failed_covers: Vec<str>) -> html.Html {
+    let .Some(id) = game.id else { return html.Html.empty() }
+    let action = html"""
+        <form data-event="addFoundGame">${add_button("add-$id", "id", "$id", game, held)}</form>
+        """
+    poster("found-$id", game, if held == .Elsewhere { IN_LIBRARY } else { "" }, action, held, failed_covers)
+}

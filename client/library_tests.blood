@@ -1,0 +1,49 @@
+namespace client
+
+test "an added game appears as a tile, is saved, and the form is emptied" {
+    let app = opened(.None)
+    let reply = add(mut app, "a1", "Hades")
+    assert tile_of(reply, "a1")?.contains("Hades")
+    assert reply.commands.contains(.ResetForm { id: "add-game" })
+    assert saved_document(reply)?.contains("Hades")
+}
+
+test "a saved library opens again as it was" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let last = add(mut app, "a2", "Celeste")
+    let next_visit = App.new()
+    let reply = send(mut next_visit, .Opened { stored: .Some(saved_document(last)?) })
+    for id in ["a1", "a2"] { assert tile_of(reply, id)? == tile_of(last, id)? }
+    assert reply.html.find("Celeste")? < reply.html.find("Hades")?
+    assert reply.commands.is_empty()
+}
+
+test "the newest game comes first" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let html = add(mut app, "a2", "Celeste").html
+    assert html.find("Celeste")? < html.find("Hades")?
+}
+
+test "a name with markup is shown as text" {
+    let app = opened(.None)
+    let html = add(mut app, "a1", "<img src=x onerror=alert(1)> & \"Q\"").html
+    assert !html.contains("<img")
+    assert html.contains("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Q&quot;")
+}
+
+test "an empty library invites to add a game and says where the list is kept" {
+    let app = App.new()
+    let empty = send(mut app, .Opened { stored: .None })
+    assert empty.html.contains("Your library is empty")
+    assert empty.html.contains("only in this browser")
+    assert !add(mut app, "a1", "Hades").html.contains("Your library is empty")
+    assert send(mut app, .RemoveGame { id: "a1" }).html.contains("Your library is empty")
+}
+
+test "a game can be told apart by the name of its remove button" {
+    let app = opened(.None)
+    let tile = tile_of(add(mut app, "a1", "Hades"), "a1")?
+    assert tile.contains("aria-label=\"Remove Hades\"")
+}

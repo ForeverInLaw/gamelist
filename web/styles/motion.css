@@ -1,0 +1,76 @@
+/* Transitions, and the parts that web/motion/ adds to the page. */
+.motion-layer { height: 100%; inset: 0; pointer-events: none; position: fixed; width: 100vw; }
+#motion-room { z-index: var(--layer-room); }
+#motion-shade { mix-blend-mode: multiply; visibility: hidden; z-index: var(--layer-shade); }
+#motion-beam { visibility: hidden; z-index: var(--layer-beam); }
+#motion-ghosts { overflow: hidden; z-index: var(--layer-ghost); }
+#motion-ghosts > img, #motion-ghosts > .cover { position: absolute; }
+#motion-ghosts > .card { height: 100%; }
+
+[data-motion-lit] { z-index: var(--layer-lit); }
+#library [data-motion-flying] { z-index: var(--layer-flight); }
+#library [data-motion-flying] button { outline-color: transparent; }
+#library [data-motion-flying] .caption { visibility: hidden; }
+/* The cover is in the card; its button stays, to keep the focus. */
+#library [data-motion-away] [data-cover] { opacity: 0; }
+/* The light falls on the covers, not on what is written between them. What stays to be read is above the shade, which
+   would leave it too dark for that, and has a shade of its own. */
+#library[data-motion-shade] .tools { z-index: var(--layer-lit); }
+@media (hover: hover) { #library[data-motion-shade] li:not([data-motion-lit]) .rating { opacity: 0; } }
+#library[data-motion-shade] li:not([data-motion-lit]) [data-cover]:has(span.cover) { z-index: var(--layer-lit); }
+#library[data-motion-shade] li:not([data-motion-lit]) span.cover { background: var(--slab-shaded); color: var(--text-shaded); }
+
+#library img, .posters .cover { transition: opacity var(--duration-fast) ease, filter var(--duration-fast) ease; }
+#library [data-cover] button { transition: scale var(--duration-press) var(--ease-out); }
+#library [data-cover] button:active { scale: 0.975; }
+span.cover { transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease, opacity var(--duration-fast) ease; }
+.posters [data-cover] { transition: scale var(--duration-press) var(--ease-out); }
+.posters li:not([data-known]):has(button:active) [data-cover] { scale: 0.975; }
+#desk { transition: opacity var(--duration-quick) ease; }
+.tools > :not(.caption), #bar::before, #found-head::before { transition: opacity var(--duration-quick) ease; }
+button, .rate label { transition: background-color var(--duration-quick) ease, color var(--duration-quick) ease; }
+:is(#bar, #desk header, #shared, .card, .notice, #add-game, #toast, .menu) button, .main-button { transition: background-color var(--duration-quick) ease, color var(--duration-quick) ease, scale var(--duration-press) var(--ease-out); }
+:is(#bar, #desk header, #shared header, .card, .notice, #add-game, #toast) button:active, .main-button:active { scale: 0.97; }
+.posters button:active { scale: none; }
+
+.menu { transform-origin: top left; transition: opacity var(--duration-quick) ease, scale var(--duration-fast) var(--ease-out), overlay var(--duration-quick) allow-discrete, display var(--duration-quick) allow-discrete; }
+.menu:not(:popover-open) { opacity: 0; }
+@starting-style { .menu:popover-open { opacity: 0; scale: 0.96; } }
+
+/* Waiting: the lamp breathes. An answer that comes at once is not preceded by it. */
+.blank { animation: come var(--duration-blank) var(--duration-blank) backwards; }
+.blank .cover { animation: breathe var(--duration-breath) ease-in-out infinite alternate; }
+@keyframes come { from { opacity: 0; } }
+@keyframes breathe { to { opacity: 0.45; } }
+[data-busy] { animation: pass var(--duration-pass) linear infinite; }
+@keyframes pass { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+@media (max-width: 47.99em) {
+  #views { opacity: 0; transition: opacity var(--duration-quick) ease, overlay var(--duration-quick) allow-discrete, display var(--duration-quick) allow-discrete; }
+  #views:popover-open { opacity: 1; }
+  #views ul { translate: 0 12px; transition: translate var(--duration-fast) var(--ease-out); }
+  #views:popover-open ul { translate: 0; }
+  @starting-style { #views:popover-open { opacity: 0; } #views:popover-open ul { translate: 0 12px; } }
+}
+
+#toast { opacity: 1; transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-slow) var(--ease-out), visibility 0s; }
+/* One with something to press is never quiet, or the focus could not go there in the update that brings it. */
+#toast:is(:has(#status:empty), [data-motion-quiet]:not(:has(button, input))) { opacity: 0; transform: translateY(16px) scale(0.97); transition: opacity var(--duration-quick) ease, transform var(--duration-fast) var(--ease-out), visibility 0s var(--duration-fast); visibility: hidden; }
+
+.motion-over { border-radius: var(--radius-cover); height: 100%; inset: 0; object-fit: cover; pointer-events: none; position: absolute; width: 100%; }
+
+/* A digit that changed fades out one way while the new one comes from the other. */
+.motion-digit { display: inline-block; position: relative; }
+.motion-digit > [aria-hidden] { inset: 0; position: absolute; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(#bar, #desk, #shared, .card, .notice, #toast) button:active, .main-button:active, .posters [data-cover] { scale: none !important; }
+  .blank .cover { animation: none; }
+  [data-busy] { animation: breathe var(--duration-breath) ease-in-out infinite alternate; }
+  #toast { transform: none !important; }
+  .menu, #views ul { scale: none !important; translate: none !important; }
+}
+
+/* Where title.js measures words. */
+.motion-probe { contain: strict; font: 750 100px/1 var(--font-name); height: 0; position: fixed; visibility: hidden; white-space: nowrap; width: 0; }
+.motion-probe span { position: absolute; }

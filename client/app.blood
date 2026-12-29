@@ -1,0 +1,319 @@
+/// The whole client: an event goes in, the page and the commands for the browser come out.
+namespace client
+
+pub struct App {
+    /// The games on the page. `step` notices what an event changed here and saves it.
+    priv library: Library = Library {}
+    /// The same games as last saved or heard of from another tab, with the times that settle which
+    /// tab's change to a game is the later one.
+    priv replica: Replica = Replica {}
+    /// The saved document that could not be read. As long as there is one, nothing is saved over it.
+    priv blocked: Option<Blocked> = .None
+    priv saving: Saving = .Fine
+    priv loading: Loading = .Idle
+    /// The id of the open playlist; none while the page shows the library. Like the filter, it lasts for one visit.
+    priv playlist: Option<str> = .None
+    priv filter: Filter = .All
+    /// Whether the open playlist is being given another name.
+    priv renaming: bool = false
+    /// What was wrong with the name of a playlist when it was last sent.
+    priv name_error: Option<NameError> = .None
+    priv search: Search = Search {}
+    /// The list of someone else that the page shows in place of the visitor's own.
+    priv shared: Option<Shared> = .None
+    /// The id of the game whose card is open.
+    priv card: Option<str> = .None
+    /// The ids of the games on the page when it was opened, for the way back to the nearest one.
+    priv page_before_card: Vec<str> = []
+    priv notice: Option<Notice> = .None
+    /// Whether the page has the form for a game typed in by hand.
+    priv manual_open: bool = false
+    /// What was wrong with the manual form when it was last sent.
+    priv manual_errors: ManualErrors = ManualErrors {}
+    /// Covers that did not load on this visit.
+    priv failed_covers: Vec<str> = []
+}
+
+/// What the page says about the last change. It stays until another change replaces it, and an
+/// undo is possible exactly as long as it is offered.
+@derive(Eq, Show)
+pub enum Notice {
+    Recovered
+    Added { name: str }
+    AddedTo { name: str, playlist: str }
+    PlaylistCreated { name: str }
+    Moved { name: str, status: Status }
+    /// The game got another place in the manual order: `place` of the `count` games on the page.
+    Placed { name: str, place: u64, count: u64 }
+    Removed { removed: Removed }
+    /// Taken out of a playlist; `playlist` is its name.
+    TakenOut { out: TakenOut, name: str, playlist: str }
+    PlaylistDeleted { id: str, name: str }
+    /// Another tab deleted the playlist that was open here.
+    PlaylistDeletedElsewhere { name: str }
+    /// Added from a shared list, all by one press of `button`.
+    SharedAdded { added: Vec<Entry>, button: str }
+    LinkCopied
+    LinkRefused { link: str }
+    /// The list goes into a file instead; `fragment` is what the link would have had.
+    LinkTooLong { fragment: str }
+    /// The list fits neither into a link nor into a file of its own.
+    ListTooLong
+    /// Another tab removed the game while its card was open here.
+    RemovedElsewhere { name: str }
+    ReadingFile
+    LoadingBackup
+    /// A backup was loaded.
+    Loaded { before: Before }
+    /// The backup had nothing that the list does not have.
+    NothingToLoad
+    /// The list on the page took the place of damaged data.
+    StartedOver { before: Before }
+    /// A load was undone, but the damaged data from before it did not come back.
+    DamageLeftOut
+}
+
+pub fn App.new() -> App { App {} }
+
+/// Applies one event. The reply always holds the whole page.
+pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply {
+    let now = context.now
+    let others = app.handle(event, context)
+    let commands: Vec<Command> = []
+    if app.library != app.replica.library {
+        app.replica.record(app.library, now)
+        commands = app.save()
+    }
+    commands.append_move(move others)
+    Reply { html: page(app).into_str(), commands }
+}
+
+priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Command> {
+    let now = context.now
+    match move event {
+        .Opened { stored, after_crash, fragment } => {
+            let commands = app.open(stored, after_crash)
+            commands.append_move(app.open_address(fragment, context))
+            commands
+        }
+        .AddressChanged { fragment } => app.change_address(fragment, context)
+        .Stored { document } => app.hear_of(document)
+        .Saved => app.save_done()
+        .SaveFailed => app.save_refused()
+        .RetrySave => app.retry_save()
+        .DownloadStored => app.download_stored()
+        .DownloadList => app.download_list()
+        .DownloadShared => app.download_shared()
+        .BackupChosen { size } => app.choose_backup(size)
+        .BackupRead { name, text } => app.offer_backup(name, text)
+        .MergeBackup => app.start_loading(.Merge)
+        .ReplaceWithBackup => app.start_loading(.Replace)
+        .Painted => app.finish_loading(now)
+        .CancelBackup => app.cancel_backup()
+        .StartOver => app.start_over()
+        .Search { text } => app.search_for(text, context)
+        .SearchAnswered { request, status, body } => app.take_answer(request, status, body)
+        .AddFoundGame { id } => app.add_found(id, context)
+        .StartSearch => [.Focus { id: SEARCH_FIELD }]
+        .CloseSearch => app.close_search()
+        .NameByHand => app.name_by_hand()
+        .ToggleManualForm => app.toggle_manual()
+        .AddManualGame { name, year, platform, cover } =>
+            app.add_manual(ManualForm { name, year, platform, cover }, context)
+        .CopyLink => app.copy_link()
+        .LinkCopied => app.link_copied()
+        .LinkRefused { link } => app.link_refused(link)
+        .GamesAnswered { request, status, body } => app.take_shared_answer(request, status, body, context)
+        .RetryShared => app.retry_shared(context)
+        .AddShared { place } => app.add_shared(place, context)
+        .AddAllShared => app.add_all_shared(context)
+        .ShowAll => app.show(.All)
+        .ShowStatus { status } => app.show(.Only(status))
+        .ShowLibrary => app.show_library()
+        .OpenPlaylist { id } => app.show_playlist(id)
+        .CreatePlaylist { name, game } => app.create_playlist(name, game, context)
+        .StartRename => app.start_rename()
+        .CancelRename => app.stop_rename()
+        .RenamePlaylist { id, name } => app.rename_playlist(id, name, now)
+        .DeletePlaylist { id } => app.delete_playlist(id, now)
+        .SetInPlaylist { id, playlist, included } => app.set_in_playlist(id, playlist, !included.is_empty(), now)
+        .SortBy { sort } => app.sort_by(sort, now)
+        .MoveGame { id, to } => app.move_game(id, to, now)
+        .DropGame { id, side, target } => {
+            app.drop_game(id, side, target, now)
+            []
+        }
+        .OpenCard { id } => app.open_card(id)
+        .CloseCard => app.close_card()
+        .SetStatus { id, status } => app.set_status(id, status)
+        .Rate { id, rating } => app.rate(id, rating)
+        .WriteNote { id, note } => app.write_note(id, note)
+        .RemoveGame { id } => app.remove_game(id)
+        .Undo => {
+            // What comes back is on the list, and takes the focus there.
+            let commands = app.leave_search()
+            commands.append_move(app.undo(now))
+            commands
+        }
+        .CoverFailed { url } => {
+            if !app.failed_covers.contains(url) { app.failed_covers.push(url) }
+            []
+        }
+    }
+}
+
+priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Command> {
+    if after_crash {
+        app.notice = .Some(.Recovered)
+        // It may hold what the visitor was typing.
+        app.manual_open = true
+    }
+    let commands = app.absorb(stored)
+    app.replica.library.forget_deleted()
+    app.library.forget_deleted()
+    commands
+}
+
+/// Another tab has saved.
+priv fn App.hear_of(mut app: App, document: Option<str>) -> Vec<Command> {
+    let before = app.list().shown(.All)
+    let playlist = app.open_playlist()
+    let commands = app.absorb(document)
+    commands.append_move(app.keep_playlist(playlist))
+    commands.append_move(app.keep_card(before))
+    commands
+}
+
+priv fn App.toggle_manual(mut app: App) -> Vec<Command> {
+    app.manual_open = !app.manual_open
+    app.manual_errors = ManualErrors {}
+    // The button that had the focus goes away with the form, or opens a menu that has closed.
+    [.Focus { id: if app.manual_open { NAME_FIELD } else { MORE_BUTTON } }]
+}
+
+priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<Command> {
+    app.manual_open = true
+    app.manual_errors = ManualErrors {}
+    match form.read() {
+        .Ok(game) => {
+            let commands = app.add_game(game, context)
+            commands.push(.ResetForm { id: MANUAL_FORM })
+            commands.push(.Focus { id: NAME_FIELD })
+            commands
+        }
+        .Err(errors) => {
+            let field = errors.first_field()
+            app.manual_errors = errors
+            [.Focus { id: field }]
+        }
+    }
+}
+
+/// Every way to add a game ends here: it goes into the open playlist too. A game from the catalog is added only once.
+fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command> {
+    let id = if game.id is .Some(known) { catalog_entry(known) } else { context.new_id.clone() }
+    if app.list().get(id) is .Some(_) { return [] }
+    if app.library.get(id) is .None { app.library.add(Entry { id: id.clone(), game, added_at: context.now }) }
+    let .Some(entry) = app.library.get(id) else { return [] }
+    if app.open_playlist() is .Some(playlist) {
+        app.library.playlists.modify(app.playlist ?? "") { mut open => open.add(id, context.now) }
+        app.notice = .Some(.AddedTo { name: entry.game.name.clone(), playlist: playlist.title.text })
+    } else {
+        app.notice = .Some(.Added { name: entry.game.name.clone() })
+    }
+    app.reveal(entry)
+    []
+}
+
+priv fn App.show(mut app: App, filter: Filter) -> Vec<Command> {
+    let commands = app.leave_search()
+    if app.filter == filter { return commands }
+    app.filter = filter
+    commands.push(.ScrollToTop)
+    commands
+}
+
+priv fn App.sort_by(mut app: App, sort: Sort, now: u64) -> Vec<Command> {
+    let order = app.list().order
+    order.choose(sort, now)
+    app.set_order(order)
+    // Another order is another view, and is read from its start.
+    [.ScrollToTop]
+}
+
+/// Keeps the order of the open list.
+fn App.set_order(mut app: App, order: Order) {
+    if app.playlist is .Some(id) {
+        let _ = app.library.playlists.modify(id) { mut playlist => playlist.order = order.clone() }
+    } else {
+        app.library.order = order.clone()
+    }
+}
+
+/// A game that comes to a list must not look lost: a filter that would hide it gives way to All, and an open
+/// playlist it is not in to the library.
+fn App.reveal(mut app: App, entry: Entry) {
+    if app.list().get(entry.id) is .None { let _ = app.show_library() }
+    if !app.filter.shows(entry) { app.filter = .All }
+}
+
+priv fn App.set_status(mut app: App, id: str, status: Status) -> Vec<Command> {
+    let .Some(entry) = app.library.get(id) else { return [] }
+    if entry.status == status { return [] }
+    let was_shown = app.filter.shows(entry)
+    app.library.set_status(id, status)
+    entry.status = status
+    let leaves = was_shown && !app.filter.shows(entry)
+    app.notice = .Some(.Moved { name: entry.game.name, status })
+    // The button that had the focus goes away with the game, unless it is the one in the card.
+    if leaves && app.card is .None { [app.focus_near(app.list().shown_ids(.All), id, status_button)] } else { [] }
+}
+
+/// Moves the focus to the button of a game: the one with this id if the page shows it, else the next
+/// one in `order`, else the one before, else the filter. `order` may be older than the change that
+/// took the game away.
+fn App.focus_near(app: App, order: Vec<str>, id: str, button: fn(str) -> str) -> Command {
+    let list = app.list()
+    let at = order.find_index { each => each == id } ?? 0
+    let candidates = [order[i].clone() for i in at..order.len()]
+    let earlier = [order[i].clone() for i in 0..at]
+    earlier.reverse()
+    candidates.append_move(move earlier)
+    for candidate in candidates {
+        if list.get(candidate) is .Some(entry) {
+            if app.filter.shows(entry) { return .Focus { id: button(candidate) } }
+        }
+    }
+    .Focus { id: filter_button(app.filter) }
+}
+
+priv fn App.remove_game(mut app: App, id: str) -> Vec<Command> {
+    let .Some(removed) = app.library.remove(id) else { return [] }
+    app.notice = .Some(.Removed { removed })
+    app.card = .None
+    // The button that had the focus went away with the game.
+    [.Focus { id: UNDO_BUTTON }]
+}
+
+priv fn App.undo(mut app: App, now: u64) -> Vec<Command> {
+    let notice = app.notice.clone()
+    // What is taken back is no longer news. Undoing may put a notice of its own here.
+    app.notice = .None
+    match notice {
+        .Some(.Removed { removed }) => app.undo_removal(removed)
+        .Some(.TakenOut { out, .. }) => app.undo_take_out(out, now)
+        .Some(.SharedAdded { added, button }) => app.undo_shared(added, button)
+        .Some(.PlaylistDeleted { id, .. }) => app.undo_delete(id, now)
+        .Some(.Loaded { before }) | .Some(.StartedOver { before }) => app.undo_load(before, now)
+        _ => {
+            app.notice = notice.clone()
+            []
+        }
+    }
+}
+
+priv fn App.undo_removal(mut app: App, removed: Removed) -> Vec<Command> {
+    app.library.restore(removed.clone())
+    app.reveal(removed.entry)
+    [.Focus { id: remove_button(removed.entry.id) }]
+}

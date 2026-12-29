@@ -1,0 +1,17 @@
+/// How the letters of game titles are compared, in the search on the server and in the sort of the client.
+namespace titles
+
+/// `std` has no collation and no normalisation, so these are the letters that titles use.
+const ACCENTS: [(str, str); 16] = [
+    ("àáâãäåāăą", "a"), ("çćč", "c"), ("ďđð", "d"), ("èéêëēėęě", "e"), ("ìíîïīįı", "i"), ("łľ", "l"),
+    ("ñńň", "n"), ("òóôõöøōő", "o"), ("ř", "r"), ("śšş", "s"), ("ťţ", "t"), ("ùúûüūůű", "u"), ("ýÿ", "y"),
+    ("źżž", "z"), ("ё", "е"), ("ї", "і"),
+]
+
+/// The letter that people type for this one and look for it under. Takes lower case.
+pub fn without_accent(letter: str) -> str {
+    // One byte is plain ASCII.
+    if letter.len() == 1 { return letter.clone() }
+    for (accented, base) in ACCENTS { if accented.contains(letter) { return base.clone() } }
+    letter.clone()
+}

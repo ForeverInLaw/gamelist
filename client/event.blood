@@ -1,0 +1,117 @@
+/// What the browser reports to the client.
+namespace client
+
+/// In JSON the variant is the `type` key, so a form marked `data-event="addManualGame"` sends `AddManualGame`
+/// with its fields by name.
+@derive(std.Json, Eq, Show)
+@std.Json(tag: "type", rename_all: "camelCase")
+pub enum Event {
+    /// The page has loaded; `stored` is the saved document, if there is one. `after_crash` means the
+    /// module stopped mid-event and the browser started it again.
+    /// `fragment` is the part of the address from `#` on.
+    Opened { stored: Option<str>, after_crash: bool = false, fragment: str = "" }
+    /// Another `fragment` in the same page: a link was followed, or the visitor went back or forward.
+    AddressChanged { fragment: str }
+    /// Another tab has changed the saved document, or it was wiped.
+    Stored { document: Option<str> }
+    /// The last `Save` was carried out.
+    Saved
+    /// The browser refused the last `Save`: no space, or no permission.
+    SaveFailed
+    RetrySave
+    /// Take out the saved document that could not be read, as it is.
+    DownloadStored
+    /// Take out the list on the page as a backup.
+    DownloadList
+    /// Take out the list that was too long for a link.
+    DownloadShared
+    /// A file was chosen to be loaded; `size` is in bytes.
+    BackupChosen { size: u64 }
+    /// The answer to `ReadBackup`; no text if the browser could not read the file.
+    BackupRead { name: str, text: Option<str> }
+    /// Take the games and playlists of the file that was read into the list.
+    MergeBackup
+    /// Make the file that was read the list.
+    ReplaceWithBackup
+    CancelBackup
+    /// The answer to `WaitForPaint`.
+    Painted
+    /// Go on with the list on the page in place of saved data that is damaged.
+    StartOver
+    /// Find games by the text in the search field.
+    Search { text: str }
+    /// What the server said to the `Search` command with this `request`: an HTTP status, 0 when there
+    /// was no answer, and the body.
+    SearchAnswered { request: str, status: u32, body: str = "" }
+    /// Add one of the games found; `id` is the one in the catalog.
+    AddFoundGame { id: str }
+    /// Go to the search field.
+    StartSearch
+    /// Put the results away.
+    CloseSearch
+    /// Type in the game that was not found.
+    NameByHand
+    /// Show the form for a game typed in by hand, or put it away.
+    ToggleManualForm
+    /// The fields as they were typed.
+    AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
+    /// Share the list on the page.
+    CopyLink
+    /// How the `CopyLink` command went; `link` is the whole address.
+    LinkCopied
+    LinkRefused { link: str }
+    /// What the server said to the `FetchGames` command with this `request`, like `SearchAnswered`.
+    GamesAnswered { request: str, status: u32, body: str = "" }
+    /// Ask again for the games of the shared list.
+    RetryShared
+    /// Add a game of the shared list; `place` is where it is in the list, from 0.
+    AddShared { place: str }
+    /// Add all of them that are not in the library.
+    AddAllShared
+    ShowAll
+    ShowStatus { status: Status }
+    ShowLibrary
+    OpenPlaylist { id: str }
+    /// `name` is as it was typed, `game` the one whose card it was typed in.
+    CreatePlaylist { name: str, game: str = "" }
+    StartRename
+    CancelRename
+    RenamePlaylist { id: str, name: str }
+    DeletePlaylist { id: str }
+    /// `included` is the value of a checkbox: any text puts the game into the playlist, none takes it out.
+    SetInPlaylist { id: str, playlist: str, included: str = "" }
+    SortBy { sort: Sort }
+    /// Give a game another place in the manual order.
+    MoveGame { id: str, to: Step }
+    /// A game was let go right before or after another one on the page.
+    DropGame { id: str, side: Side, target: str }
+    OpenCard { id: str }
+    /// The card was closed, by the visitor or by the browser.
+    CloseCard
+    RemoveGame { id: str }
+    SetStatus { id: str, status: Status }
+    /// From 1 to 10, or empty to take the rating back.
+    Rate { id: str, rating: str }
+    /// The whole text, sent in the pauses of typing.
+    WriteNote { id: str, note: str }
+    /// Take back what the notice on the page is about, if it offers that.
+    Undo
+    /// An image could not be loaded; `url` is its `src` as the page has it.
+    CoverFailed { url: str }
+}
+
+/// What the client cannot work out for itself. The browser sends it with every event.
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct Context {
+    /// A fresh unique id, for whatever the event may create.
+    pub new_id: str
+    /// Milliseconds since 1970.
+    pub now: u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Message {
+    pub event: Event
+    pub context: Context
+}

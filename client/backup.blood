@@ -1,0 +1,197 @@
+/// A backup: the whole list in a file, and what happens when one is loaded.
+namespace client
+
+/// Where the visitor is in loading a file.
+@derive(Eq, Show)
+pub enum Loading {
+    Idle
+    /// The file cannot be used; `text` says why.
+    Refused { text: str }
+    /// The file is read, and the list waits for the visitor's choice.
+    Offered { name: str, replica: Replica }
+    /// The visitor has chosen, and the page says so. Loading a large list takes seconds in which nothing moves.
+    Working { replica: Replica, way: Way }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way {
+    Merge
+    Replace
+}
+
+/// All it takes to undo a load.
+@derive(Eq, Show)
+pub struct Before {
+    /// The damaged saved data that gave way.
+    pub blocked: Option<Blocked>
+    pub was: Library
+    /// The list right after the load.
+    pub became: Library
+}
+
+/// In bytes. A browser keeps 5 million characters for a site, and each takes at most 3 bytes in a file.
+const FILE_LIMIT: u64 = 16_000_000
+
+/// Longer names say no more about which file it was.
+const FILE_NAME_LIMIT: u64 = 100
+
+/// Gives the visitor the list on the page as a file.
+fn App.download_list(app: App) -> Vec<Command> {
+    [.Download { name: LIST_FILE, text: write_document(app.replica.living()) }]
+}
+
+fn App.choose_backup(mut app: App, size: u64) -> Vec<Command> {
+    app.loading = .Idle
+    if size > FILE_LIMIT { return app.refuse_backup(BACKUP_TOO_LARGE) }
+    app.notice = .Some(.ReadingFile)
+    [.ReadBackup { id: BACKUP_FILE }]
+}
+
+priv fn App.refuse_backup(mut app: App, text: str) -> Vec<Command> {
+    app.loading = .Refused { text: text.clone() }
+    [.Focus { id: CANCEL_BACKUP }]
+}
+
+fn App.offer_backup(mut app: App, name: str, content: Option<str>) -> Vec<Command> {
+    if app.notice == .Some(.ReadingFile) { app.notice = .None }
+    // The visitor has opened a shared list meanwhile, which has no place for a choice about their own.
+    if app.shared is .Some(_) { return [] }
+    let .Some(text) = content else { return app.refuse_backup(FILE_NOT_READ) }
+    let list = read_list_file(text) catch {
+        BadLink.Damaged => return app.refuse_backup(NOT_A_BACKUP)
+        BadLink.Newer => return app.refuse_backup(NEWER_BACKUP)
+    }
+    // A list from someone else is only looked at. Merging it could change what the visitor says about their own games.
+    if list is .Some(fragment) { return [.OpenAddress { fragment: fragment.clone() }] }
+    let replica = read_backup(text) catch {
+        Unreadable.Damaged => return app.refuse_backup(NOT_A_BACKUP)
+        Unreadable.Newer => return app.refuse_backup(NEWER_BACKUP)
+    }
+    app.loading = .Offered { name: clip(name, FILE_NAME_LIMIT), replica }
+    [.Focus { id: LOAD_BUTTON }]
+}
+
+fn App.cancel_backup(mut app: App) -> Vec<Command> {
+    app.loading = .Idle
+    [.Focus { id: BACKUP_FILE }]
+}
+
+fn App.start_loading(mut app: App, way: Way) -> Vec<Command> {
+    let .Offered { replica, .. } = app.loading.clone() else { return [] }
+    app.loading = .Working { replica, way }
+    app.notice = .Some(.LoadingBackup)
+    [.WaitForPaint]
+}
+
+fn App.finish_loading(mut app: App, now: u64) -> Vec<Command> {
+    let .Working { replica, way } = app.loading.clone() else { return [] }
+    app.notice = .None
+    app.load(if way == .Merge { app.replica.with_backup(replica) } else { app.replica.replaced_by(replica, now) })
+}
+
+/// The list of a backup, as a change made now.
+priv fn Replica.replaced_by(present: Replica, replica: Replica, now: u64) -> Replica {
+    let next = present.clone()
+    next.become(replica.library, now)
+    // What this browser has not known before keeps the times it was changed at elsewhere.
+    for (id, at) in replica.changed.entries() {
+        if !present.changed.contains(id) { next.changed.insert(id.clone(), at) }
+    }
+    next
+}
+
+/// Goes on with the list on the page, which is empty if the page was opened with damaged data.
+fn App.start_over(mut app: App) -> Vec<Command> {
+    let .Some(blocked) = app.blocked else { return [] }
+    if blocked.reason == .Newer { return [] }
+    let next = app.replica.clone()
+    let before = app.before(next)
+    let commands = app.take_over(next)
+    app.notice = .Some(.StartedOver { before })
+    commands
+}
+
+priv fn App.load(mut app: App, next: Replica) -> Vec<Command> {
+    app.loading = .Idle
+    // A newer version of the site can still read what is saved.
+    if app.blocked is .Some(blocked) && blocked.reason == .Newer { return [] }
+    if next == app.replica && app.blocked is .None {
+        app.notice = .Some(.NothingToLoad)
+        return [.Focus { id: BACKUP_FILE }]
+    }
+    let before = app.before(next)
+    let commands = app.take_over(next)
+    app.notice = .Some(.Loaded { before })
+    commands
+}
+
+priv fn App.before(app: App, next: Replica) -> Before {
+    Before { blocked: app.blocked.clone(), was: app.library.clone(), became: next.library.clone() }
+}
+
+/// Shows and saves another list. Damaged data that it is saved over goes to the visitor first.
+priv fn App.take_over(mut app: App, next: Replica) -> Vec<Command> {
+    let commands = app.download_stored()
+    app.blocked = .None
+    app.replica = next.clone()
+    app.library = next.library.clone()
+    commands.append_move(app.show_library())
+    commands.append_move(app.save())
+    // The button that had the focus went away with the choice.
+    commands.push(.Focus { id: UNDO_BUTTON })
+    commands
+}
+
+/// Takes back what a load changed. What was changed after it, here or in another tab, stays, and then so does the good
+/// document: with damaged data in its place those changes would only be on this page.
+fn App.undo_load(mut app: App, before: Before, now: u64) -> Vec<Command> {
+    let changed_since = app.library != before.became
+    app.replica.become(app.library.without_load(before), now)
+    app.library = app.replica.library.clone()
+    let _ = app.show_library()
+    let commands = app.save()
+    // What can still not be read by now, or not any more, is another document, and stays as it is.
+    if app.blocked is .None && before.blocked is .Some(blocked) {
+        if changed_since {
+            app.notice = .Some(.DamageLeftOut)
+        } else {
+            app.blocked = .Some(blocked.clone())
+            commands = [.Save { document: blocked.text.clone() }]
+        }
+    }
+    commands.push(.Focus { id: BACKUP_FILE })
+    commands
+}
+
+priv fn Library.without_load(list: Library, before: Before) -> Library {
+    let entries = untouched(list.by_id(), before.became.by_id(), before.was.by_id())
+    // A playlist keeps only the ids of its games, so a game that has gone into one since must stay with it.
+    for entry in list.entries {
+        if !entries.contains(entry.id) && list.has_joined(entry.id, before.became) { entries.insert(entry.id.clone(), entry.clone()) }
+    }
+    let was = before.was.clone()
+    let result = Library {
+        entries: [entry.clone() for entry in was.entries if entries.contains(entry.id)]
+        order: Order {
+            choice: if list.order.choice == before.became.order.choice { was.order.choice } else { list.order.choice }
+            places: untouched(list.order.places, before.became.order.places, was.order.places)
+        }
+        playlists: untouched(list.playlists, before.became.playlists, was.playlists)
+    }
+    for (_, entry) in entries.entries() { result.put(entry.clone()) }
+    result
+}
+
+/// What was before a load, except where something else has been changed since.
+priv fn untouched<V: std.Eq + std.Clone>(
+    now: std.Map<str, V>, loaded: std.Map<str, V>, before: std.Map<str, V>,
+) -> std.Map<str, V> {
+    let result = now.clone()
+    for (id, value) in loaded.entries() {
+        if result.get_cloned(id) == .Some(value.clone()) { let _ = result.remove(id) }
+    }
+    for (id, value) in before.entries() {
+        if now.get_cloned(id) == loaded.get_cloned(id) { result.insert(id.clone(), value.clone()) }
+    }
+    result
+}

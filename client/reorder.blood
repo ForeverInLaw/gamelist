@@ -1,0 +1,52 @@
+/// Moving games by hand. All of it is about the games on the page: a filter hides the rest, and they
+/// keep their order.
+namespace client
+
+@derive(Copy, std.Json, Eq, Show)
+@std.Json(rename_all: "snake_case")
+pub enum Step {
+    First
+    Earlier
+    Later
+    Last
+}
+
+/// In the order the page lists them.
+const STEPS: [Step; 4] = [.First, .Earlier, .Later, .Last]
+
+/// The name in events and markup. It must match what `std.Json` reads.
+pub fn Step.key(step: Step) -> str {
+    match step {
+        .First => "first"
+        .Earlier => "earlier"
+        .Later => "later"
+        .Last => "last"
+    }
+}
+
+fn App.move_game(mut app: App, id: str, to: Step, now: u64) -> Vec<Command> {
+    let ids = app.shown_ids()
+    let .Some(at) = ids.find_index { other => other == id } else { return [] }
+    let last = ids.len() - 1
+    let aim = match to {
+        .First => 0
+        .Earlier => if at > 0 { at - 1 } else { 0 }
+        .Later => std.num.min(at + 1, last)
+        .Last => last
+    }
+    app.drop_game(id, if aim < at { .Before } else { .After }, ids[aim], now)
+    [.Focus { id: move_button(id) }]
+}
+
+fn App.drop_game(mut app: App, id: str, side: Side, target: str, now: u64) {
+    let list = app.list()
+    if list.order.choice.sort != .Manual { return }
+    let .Some(entry) = list.get(id) else { return }
+    list.order.put_beside([each.id.clone() for each in list.entries], id, side, target, now)
+    app.set_order(list.order)
+    let ids = app.shown_ids()
+    let .Some(at) = ids.find_index { other => other == id } else { return }
+    app.notice = .Some(.Placed { name: entry.game.name, place: at + 1, count: ids.len() })
+}
+
+fn App.shown_ids(app: App) -> Vec<str> { app.list().shown_ids(app.filter) }

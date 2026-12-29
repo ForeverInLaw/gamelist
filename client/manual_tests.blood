@@ -1,0 +1,85 @@
+namespace client
+
+test "a manual game keeps its year, platform and cover on the next visit" {
+    let app = opened(.None)
+    let reply = add(mut app, "a1", "Outer Wilds", "2019", "PC", "https://img.example/ow.jpg")
+    let next_visit = App.new()
+    let again = send(mut next_visit, .Opened { stored: .Some(saved_document(reply)?) })
+    for tile in [tile_of(reply, "a1")?, tile_of(again, "a1")?] {
+        assert tile.contains("Outer Wilds")
+        assert tile.contains("2019")
+        assert tile.contains("PC")
+        assert tile.contains("src=\"https://img.example/ow.jpg\"")
+    }
+}
+
+/// The note under a field, when the page shows one.
+fn error_under(reply: Reply, field: str) -> str {
+    let from = reply.html.find("id=\"$field-error\">") ?? return ""
+    let to = reply.html.find_from("</", from) ?? return ""
+    reply.html[from + field.len() + 12..to]
+}
+
+test "a cover link is accepted only with http or https" {
+    for link in ["javascript:alert(1)", "data:image/png;base64,AAAA", "ftp://img.example/a.jpg", "mailto:a@b.example",
+                 "//img.example/a.jpg", "img.example/a.jpg", "/a.jpg", "https://", "обложка"] {
+        let app = opened(.None)
+        let reply = add(mut app, "a1", "Hades", "", "", link)
+        assert error_under(reply, "game-cover") == "Enter a link that starts with http:// or https://."
+        assert reply.commands == [.Focus { id: "game-cover" }]
+        assert !reply.html.contains("entry-a1")
+    }
+    for link in ["http://img.example/a.jpg", " HTTPS://img.example/a.jpg "] {
+        let app = opened(.None)
+        let reply = add(mut app, "a1", "Hades", "", "", link)
+        assert error_under(reply, "game-cover") == ""
+        assert tile_of(reply, "a1")?.contains("://img.example/a.jpg\"")
+    }
+}
+
+test "only the name is required, and a form without it says so" {
+    let app = opened(.None)
+    let refused = add(mut app, "a1", "  ", "2019", "PC", "https://img.example/a.jpg")
+    assert error_under(refused, "game-name") == "Enter a name."
+    assert refused.commands == [.Focus { id: "game-name" }]
+    assert !refused.html.contains("entry-")
+    let accepted = add(mut app, "a1", "Hades")
+    assert error_under(accepted, "game-name") == ""
+    assert tile_of(accepted, "a1")?.contains("Hades")
+}
+
+test "a year is four digits" {
+    for year in ["soon", "19", "20199", "-2019", "2019.5", "99999999999999999999999"] {
+        let app = opened(.None)
+        let reply = add(mut app, "a1", "Hades", year)
+        assert error_under(reply, "game-year") == "Enter a year as four digits."
+        assert reply.commands == [.Focus { id: "game-year" }]
+    }
+}
+
+test "every wrong field is marked and the first one gets the focus" {
+    let app = opened(.None)
+    let reply = add(mut app, "a1", "Hades", "soon", "", "nope")
+    assert error_under(reply, "game-name") == ""
+    assert error_under(reply, "game-year") != ""
+    assert error_under(reply, "game-cover") != ""
+    assert reply.html.contains("aria-describedby=\"game-cover-error\"")
+    assert reply.commands == [.Focus { id: "game-year" }]
+}
+
+test "after a game is added the form is ready for the next one" {
+    let app = opened(.None)
+    let reply = add(mut app, "a1", "Hades")
+    assert reply.commands[1..] == [.ResetForm { id: "add-game" }, .Focus { id: "game-name" }]
+}
+
+test "the form comes on demand, stays for the next game, and goes away" {
+    let app = opened(.None)
+    let shown = press(mut app, "{\"type\":\"toggleManualForm\"}")?
+    assert shown.html.contains("id=\"add-game\"")
+    assert shown.commands == [.Focus { id: "game-name" }]
+    assert add(mut app, "a1", "Hades").html.contains("id=\"add-game\"")
+    let hidden = press(mut app, "{\"type\":\"toggleManualForm\"}")?
+    assert !hidden.html.contains("id=\"add-game\"")
+    assert hidden.commands == [.Focus { id: "list-more" }]
+}

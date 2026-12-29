@@ -1,0 +1,53 @@
+/// The form for a game typed in by hand.
+namespace client
+
+const MANUAL_FORM: str = "add-game"
+const NAME_FIELD: str = "game-name"
+const YEAR_FIELD: str = "game-year"
+const PLATFORM_FIELD: str = "game-platform"
+const COVER_FIELD: str = "game-cover"
+
+/// Shows the form.
+pub fn manual_toggle(open: bool) -> html.Html {
+    if open { return html.Html.empty() }
+    html"""
+        <form data-event="toggleManualForm"><button>$BY_HAND</button></form>
+        """
+}
+
+/// `novalidate`: the messages come from `ManualForm.read`, not from the browser.
+pub fn manual_form(errors: ManualErrors) -> html.Html {
+    let name = html.Attrs.new().set("name", "name").set("maxlength", "$TITLE_LIMIT").flag("required")
+    let year = html.Attrs.new().set("name", "year").set("inputmode", "numeric")
+    let platform = html.Attrs.new().set("name", "platform").set("maxlength", "$PLATFORM_LIMIT")
+    let cover = html.Attrs.new().set("name", "cover").set("inputmode", "url").set("maxlength", "$COVER_LIMIT")
+    html"""
+        <form id="put-away" data-event="toggleManualForm"></form>
+        <form id="$MANUAL_FORM" data-event="addManualGame" data-escape="toggleManualForm" novalidate>
+            ${field(NAME_FIELD, GAME_NAME, name, errors.name)}
+            ${field(YEAR_FIELD, YEAR, year, errors.year)}
+            ${field(PLATFORM_FIELD, PLATFORM, platform, .None)}
+            ${field(COVER_FIELD, COVER, cover, errors.cover)}
+            <button>$ADD_GAME</button>
+            <button form="put-away">$CLOSE</button>
+        </form>
+        """
+}
+
+/// A labelled text field and what is wrong with it.
+pub fn field(id: str, label: str, move input: html.Attrs, error: Option<str>) -> html.Html {
+    let message = html.Html.empty()
+    if error is .Some(text) {
+        input = input.aria("invalid", "true").aria("describedby", "$id-error")
+        message = html"""
+            <p id="$id-error">$text</p>
+            """
+    }
+    html"""
+        <div>
+            <label for="$id">$label</label>
+            <input id="$id" autocomplete="off" $input>
+            $message
+        </div>
+        """
+}

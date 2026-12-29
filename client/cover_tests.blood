@@ -1,0 +1,48 @@
+namespace client
+
+const PLACEHOLDER: str = "<span class=\"cover\" aria-hidden=\"true\">Hades</span>"
+
+test "a game without a cover shows its name in the place of one" {
+    let app = opened(.None)
+    let tile = tile_of(add(mut app, "a1", "Hades"), "a1")?
+    assert tile.contains(PLACEHOLDER)
+    assert !tile.contains("<img")
+}
+
+test "a cover that did not load gives way to the name until the next visit" {
+    let app = opened(.None)
+    let added = add(mut app, "a1", "Hades", "", "", "https://img.example/a.jpg?w=1&h=2")
+    let failed = send(mut app, .CoverFailed { url: "https://img.example/a.jpg?w=1&h=2" })
+    assert tile_of(failed, "a1")?.contains(PLACEHOLDER)
+    assert !failed.html.contains("<img")
+    assert failed.commands.is_empty()
+
+    let next_visit = App.new()
+    let again = send(mut next_visit, .Opened { stored: .Some(saved_document(added)?) })
+    assert tile_of(again, "a1")?.contains("<img")
+}
+
+test "a saved cover with another scheme is never asked for" {
+    for link in ["javascript:alert(1)", "//img.example/a.jpg", "mailto:a@b.example"] {
+        let app = App.new()
+        let stored = "{\"schema\":2,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\",\"cover\":\"$link\"},\"added_at\":0}]}"
+        let reply = send(mut app, .Opened { stored: .Some(stored) })
+        assert tile_of(reply, "a1")?.contains(PLACEHOLDER)
+        assert !reply.html.contains("<img")
+    }
+}
+
+test "a catalog cover comes in larger sizes and with leave to read its colours, any other image as it is" {
+    let app = opened(.None)
+    let catalog = "https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"
+    let _ = add(mut app, "a1", "Hades", "", "", catalog)
+    let reply = add(mut app, "a2", "Celeste", "", "", "https://img.example/a.jpg")
+    let tile = tile_of(reply, "a1")?
+    for part in ["src=\"$catalog\"", "/t_cover_big_2x/co39vc.jpg 528w", "/t_1080p/co39vc.jpg 811w", "crossorigin=\"anonymous\""] {
+        assert tile.contains(part)
+    }
+    let other = tile_of(reply, "a2")?
+    assert other.contains("src=\"https://img.example/a.jpg\"")
+    assert !other.contains("srcset") && !other.contains("crossorigin")
+    assert card_in(open_card(mut app, "a1")?.html).contains("/t_1080p/co39vc.jpg 811w")
+}

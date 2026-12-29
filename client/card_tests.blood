@@ -1,0 +1,110 @@
+namespace client
+
+test "a press on the cover opens the game with what is known about it" {
+    let app = opened(.None)
+    let grid = add(mut app, "a1", "Outer Wilds", "2019", "PC", "https://img.example/ow.jpg")
+    assert card_in(grid.html) == ""
+    let tile = tile_of(grid, "a1")?
+    assert tile.contains("form=\"open-card\"")
+    assert grid.html.contains("<form id=\"open-card\" data-event=\"openCard\">")
+    assert tile.contains("aria-label=\"Open Outer Wilds\"")
+
+    let reply = open_card(mut app, "a1")?
+    for known in ["Outer Wilds", "2019", "PC", "src=\"https://img.example/ow.jpg\""] {
+        assert card_in(reply.html).contains(known)
+    }
+    assert reply.commands == [.ShowModal { id: "card" }]
+}
+
+test "the card leaves out what is not known" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let card = card_in(open_card(mut app, "a1")?.html)
+    assert card.contains("Hades")
+    assert !card.contains("<dt>")
+}
+
+test "a closed card gives the focus back to the cover" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = open_card(mut app, "a1")?
+    let reply = send(mut app, .CloseCard)
+    assert card_in(reply.html) == ""
+    assert reply.commands == [.Focus { id: "cover-a1" }]
+}
+
+test "a card is not opened for an unknown game" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let reply = open_card(mut app, "nope")?
+    assert card_in(reply.html) == ""
+    assert reply.commands.is_empty()
+}
+
+test "a status given in the card changes the grid behind it and leaves the card open" {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3"] { let _ = add(mut app, id, "Game $id") }
+    let _ = press(mut app, "{\"type\":\"showStatus\",\"status\":\"want_to_play\"}")?
+    let _ = open_card(mut app, "a2")?
+    let reply = set_status(mut app, "a2", "playing")?
+    assert !reply.html.contains("id=\"entry-a2\"")
+    assert card_in(reply.html).contains("value=\"playing\" aria-pressed=\"true\"")
+    assert !reply.commands.contains(.Focus { id: "status-a1" })
+
+    // The page showed a3, a2, a1.
+    assert send(mut app, .CloseCard).commands == [.Focus { id: "cover-a1" }]
+}
+
+test "a game removed from its card closes it and can be brought back as in the grid" {
+    let app = opened(.None)
+    let before = add(mut app, "a1", "Hades")
+    assert card_in(open_card(mut app, "a1")?.html).contains("data-event=\"removeGame\"")
+    let reply = send(mut app, .RemoveGame { id: "a1" })
+    assert card_in(reply.html) == ""
+    assert reply.commands.contains(.Focus { id: "undo-button" })
+    let undone = send(mut app, .Undo)
+    assert undone.html == before.html.replace("Added Hades", "")
+}
+
+test "a card closes when another tab removes its game, and says why" {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3"] { let _ = add(mut app, id, "Game $id") }
+    let shared = saved_document(set_status(mut app, "a1", "playing")?)?
+    let _ = open_card(mut app, "a2")?
+    let elsewhere = opened(.Some(shared))
+    let reply = send(mut app, .Stored { document: .Some(saved_document(send(mut elsewhere, .RemoveGame { id: "a2" }))?) })
+    assert card_in(reply.html) == ""
+    assert reply.html.contains("Game a2 was removed in another tab")
+    assert reply.commands == [.Focus { id: "cover-a1" }]
+}
+
+test "a card stays open when another tab changes something else" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let shared = saved_document(add(mut app, "a2", "Celeste"))?
+    let _ = open_card(mut app, "a1")?
+    let elsewhere = opened(.Some(shared))
+    let reply = send(mut app, .Stored { document: .Some(saved_document(send(mut elsewhere, .RemoveGame { id: "a2" }))?) })
+    assert card_in(reply.html).contains("Hades")
+    assert reply.commands.is_empty()
+}
+
+test "a card does not come back after the saved list was unreadable for a while" {
+    let app = opened(.None)
+    let shared = saved_document(add(mut app, "a1", "Hades"))?
+    let _ = open_card(mut app, "a1")?
+    let _ = send(mut app, .Stored { document: .Some("damaged") })
+    assert card_in(send(mut app, .Stored { document: .Some(shared) }).html) == ""
+}
+
+test "a status from another tab and a rating given here are both kept" {
+    let app = opened(.None)
+    let shared = saved_document(add(mut app, "a1", "Hades"))?
+    let _ = open_card(mut app, "a1")?
+    let elsewhere = opened(.Some(shared))
+    let _ = send(mut app, .Stored { document: .Some(saved_document(set_status(mut elsewhere, "a1", "playing")?)?) })
+    let last = saved_document(press(mut app, "{\"type\":\"rate\",\"id\":\"a1\",\"rating\":\"9\"}")?)?
+    let settled = send(mut elsewhere, .Stored { document: .Some(last) })
+    assert tile_of(settled, "a1")?.contains("data-status=\"playing\"")
+    assert tile_of(settled, "a1")?.contains(">9/10<")
+}

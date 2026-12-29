@@ -1,0 +1,246 @@
+/// Every text the visitor reads, except what web/index.html must show when this module cannot run.
+/// Other files name these and never spell text out.
+namespace client
+
+const TITLE: str = "gamelist"
+const RECOVERED: str = "Something went wrong and the last change was lost. Your list is back as it was last saved."
+const UNREADABLE: str = "Your saved list could not be read."
+const LEFT_UNTOUCHED: str = "It has been left untouched in this browser."
+const NEWER_VERSION: str = "Your list was saved by a newer version of this site."
+const RELOAD_LIST: str = "It has been left untouched. Reload the page to open it."
+const DOWNLOAD_STORED: str = "Download the saved data"
+const DOWNLOAD_LIST: str = "Download the list from this page"
+const STORED_FILE: str = "gamelist-saved.json"
+const LIST_FILE: str = "gamelist.json"
+const SAVE_REFUSED: str = "This browser refused to save your latest changes. They are only on this page for now, and closing it loses them. Removing games frees up space."
+const TRY_AGAIN: str = "Try again"
+
+const REPLACE_DAMAGED: str = "Whatever you choose, the saved data is downloaded first."
+const START_EMPTY: str = "Start with an empty list"
+const KEEP_LIST: str = "Keep the list from this page"
+const STARTED_OVER: str = "The damaged list was replaced"
+const DAMAGE_LEFT_OUT: str = "Your later changes are kept. The damaged data is in the file that was downloaded."
+
+// The backup
+const BACKUP: str = "Backup"
+const KEPT_HERE: str = "Your list is kept only in this browser."
+const DOWNLOAD_BACKUP: str = "Download backup"
+const LOAD_BACKUP: str = "Load backup"
+const LOAD: str = "Load"
+const MERGE: str = "Merge with your list"
+const REPLACE: str = "Replace your list"
+const READING_FILE: str = "Reading the file…"
+const LOADING_BACKUP: str = "Loading the backup…"
+const BACKUP_LOADED: str = "Backup loaded"
+const NOTHING_TO_LOAD: str = "Your list already has everything in this backup"
+const BACKUP_TOO_LARGE: str = "This file is too large to be a backup of a list. Your list has not changed."
+const FILE_NOT_READ: str = "This file could not be opened. Choose it again."
+const NOT_A_BACKUP: str = "This file is damaged or is not a gamelist backup. Your list has not changed."
+const NEWER_BACKUP: str = "This file is from a newer version of this site. Reload the page and load it again."
+
+fn backup_content(file: str, games: u64, playlists: u64) -> str {
+    let of_games = if games == 1 { "1 game" } else { "$games games" }
+    let of_playlists = if playlists == 1 { "1 playlist" } else { "$playlists playlists" }
+    "$file has $of_games and $of_playlists."
+}
+
+/// Followed by a link to the source.
+const CREDIT: str = "Game data from"
+const CREDIT_SITE: str = "IGDB.com"
+
+// The search
+const SEARCH: str = "Search games"
+const SEARCH_HINT: str = "Find a game"
+const SEARCHING: str = "Searching…"
+const SEARCH_BUSY: str = "Too many searches at once. Wait a moment"
+const SEARCH_UNAVAILABLE: str = "Search is unavailable right now"
+const RESULTS: str = "Search results"
+const ADD: str = "Add"
+const IN_LIBRARY: str = "In library"
+const NOT_FOUND: str = "Not the game you meant?"
+const NAME_BY_HAND: str = "Add it by hand"
+
+fn in_list(name: str) -> str { "in $name" }
+
+fn found_notice(count: u64) -> str {
+    match count {
+        0 => "No games found"
+        1 => "1 game found"
+        _ => "$count games found"
+    }
+}
+
+/// The year tells games of the same name apart.
+fn add_label(game: Game, held: Held) -> str {
+    let name = if game.year is .Some(year) { "${game.name} ($year)" } else { game.name.clone() }
+    match held {
+        .Nowhere => "$ADD $name"
+        .Elsewhere => "$ADD $name, already in your library"
+        .Here { place } => "$place: $name"
+    }
+}
+
+// The manual form
+const GAME_NAME: str = "Game name"
+const YEAR: str = "Year (optional)"
+const PLATFORM: str = "Platform (optional)"
+const COVER: str = "Cover link (optional)"
+const ADD_GAME: str = "Add game"
+const BY_HAND: str = "Add by hand"
+const NAME_ERROR: str = "Enter a name."
+const YEAR_ERROR: str = "Enter a year as four digits."
+const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
+
+// The library
+const LIBRARY: str = "Library"
+const EMPTY_LIBRARY: str = "Your library is empty"
+const EMPTY_LIBRARY_HINT: str = "Find the first game you want to play."
+const REMOVE: str = "Remove"
+const UNDO: str = "Undo"
+
+// The order of the library
+const SORT: str = "Sort by"
+
+fn sort_label(name: str) -> str { "$SORT: $name" }
+
+fn sort_name(sort: Sort) -> str {
+    match sort {
+        .Recent => "Recently added"
+        .Title => "Title"
+        .Rating => "Rating"
+        .Manual => "Manual"
+    }
+}
+
+const MOVE: str = "Move"
+
+fn step_name(step: Step) -> str {
+    match step {
+        .First => "First"
+        .Earlier => "Earlier"
+        .Later => "Later"
+        .Last => "Last"
+    }
+}
+
+fn move_label(name: str) -> str { "Move $name" }
+fn placed_notice(name: str, place: u64, count: u64) -> str { "$name is now $place of $count" }
+
+// The list on the page
+const MORE: str = "More"
+
+fn more_label(list: str) -> str { "$MORE for $list" }
+
+// Playlists
+const PLAYLISTS: str = "Playlists"
+const ADD_TO_PLAYLIST: str = "Add to a playlist"
+
+fn in_playlists(names: Vec<str>) -> str { if names.is_empty() { ADD_TO_PLAYLIST.clone() } else { "In ${std.text.join(names, ", ")}" } }
+
+const EMPTY_PLAYLIST: str = "This playlist is empty"
+const EMPTY_PLAYLIST_HINT: str = "Find a game for it, or open one in your library and choose its playlists."
+const NEW_PLAYLIST_NAME: str = "New playlist"
+const CREATE: str = "Create"
+const PLAYLIST_NAME: str = "Playlist name"
+const RENAME: str = "Rename"
+const SAVE: str = "Save"
+const CANCEL: str = "Cancel"
+const DELETE_PLAYLIST: str = "Delete playlist"
+const NAME_TAKEN: str = "You already have a playlist with this name."
+const REMOVE_FROM_PLAYLIST: str = "Remove from playlist"
+const REMOVE_FROM_LIBRARY: str = "Remove from library"
+const IN_PLAYLIST: str = "In playlist"
+
+fn empty_playlist_status(status: Status) -> str { "No games in this playlist are ${status_name(status)}." }
+fn take_out_label(name: str, playlist: str) -> str { "Remove $name from $playlist" }
+fn playlist_created_notice(name: str) -> str { "Created $name" }
+fn playlist_deleted_notice(name: str) -> str { "Deleted $name" }
+fn playlist_deleted_elsewhere_notice(name: str) -> str { "$name was deleted in another tab" }
+fn added_to_notice(name: str, playlist: str) -> str { "Added $name to $playlist" }
+fn taken_out_notice(name: str, playlist: str) -> str { "Removed $name from $playlist" }
+
+// Sharing a list
+const COPY_LIBRARY_LINK: str = "Copy link to library"
+const COPY_PLAYLIST_LINK: str = "Copy link to playlist"
+const LINK: str = "Link"
+const LINK_COPIED: str = "Link copied. Your notes are not in it."
+const LINK_REFUSED: str = "Copy this link. Your notes are not in it."
+const LIST_TOO_LONG: str = "This list is too long for a link. A file holds your whole library, notes included."
+const SHARED_FILE: str = "gamelist-shared.json"
+
+fn link_too_long() -> str { "This list is too long for a link. Send it as a file: your notes are not in it, and “$LOAD_BACKUP” opens it." }
+
+const DOWNLOAD_FILE: str = "Download file"
+
+// A list someone shared
+const SHARED_WITH_YOU: str = "Shared with you"
+const SHARED_LIBRARY: str = "Shared library"
+const SHARED_GAMES: str = "Shared games"
+const GO_HOME: str = "Go to your library"
+const DAMAGED_LINK: str = "This link is damaged or incomplete."
+const ASK_AGAIN: str = "Ask for a new one."
+const NEWER_LINK: str = "This link was made by a newer version of this site."
+const RELOAD_LINK: str = "Reload the page to open it."
+const SHARED_BLOCKED: str = "Your own list could not be read, so nothing can be added to it."
+const LOADING_SHARED: str = "Loading games…"
+const SHARED_BUSY: str = "Too many requests at once. Wait a moment to load the rest."
+const SHARED_UNAVAILABLE: str = "The game catalog is unavailable right now, so some games are missing here."
+
+fn gone_notice(count: u64) -> str {
+    match count {
+        0 => ""
+        1 => "1 game is no longer in the catalog."
+        _ => "$count games are no longer in the catalog."
+    }
+}
+
+fn add_missing(count: u64) -> str { if count == 1 { "Add 1 missing game" } else { "Add $count missing games" } }
+
+fn shared_added_notice(added: Vec<Entry>) -> str {
+    if added.len() == 1 { added_notice(added[0].game.name) } else { "Added ${added.len()} games" }
+}
+
+// The card
+const CLOSE: str = "Close"
+const STATUS: str = "Status"
+const RATING: str = "Rating"
+const NO_RATING: str = "None"
+const NOTE: str = "Note"
+const FACT_YEAR: str = "Year"
+const FACT_PLATFORMS: str = "Platforms"
+const FACT_GENRES: str = "Genres"
+
+fn note_full(limit: u64) -> str { "Notes can be up to $limit characters long." }
+fn rating_text(rating: u8) -> str { "$rating/$TOP_RATING" }
+
+// Statuses
+fn status_name(status: Status) -> str {
+    match status {
+        .WantToPlay => "Want to play"
+        .Playing => "Playing"
+        .Completed => "Completed"
+        .OnHold => "On hold"
+        .Dropped => "Dropped"
+    }
+}
+
+const ALL: str = "All"
+
+fn empty_status(status: Status) -> str {
+    match status {
+        .WantToPlay => "Nothing is waiting to be played."
+        .Playing => "You are not playing anything right now."
+        .Completed => "You have not completed a game yet."
+        .OnHold => "Nothing is on hold."
+        .Dropped => "You have not dropped any games."
+    }
+}
+
+fn status_label(name: str, status: Status) -> str { "Status of $name: ${status_name(status)}" }
+fn moved_notice(name: str, status: Status) -> str { "Moved $name to ${status_name(status)}" }
+
+fn open_label(name: str) -> str { "Open $name" }
+fn remove_label(name: str) -> str { "Remove $name" }
+fn added_notice(name: str) -> str { "Added $name" }
+fn removed_notice(name: str) -> str { "Removed $name" }
+fn removed_elsewhere_notice(name: str) -> str { "$name was removed in another tab" }

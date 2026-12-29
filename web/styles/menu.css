@@ -1,0 +1,25 @@
+/* A short list of choices next to the button that opened it. */
+.menu { background: var(--panel); border: 0; border-radius: var(--radius-panel); box-shadow: 0 12px 40px var(--shadow); color: var(--text); inset: auto; margin: 0; max-height: min(34rem, 100dvh - 6rem); max-width: calc(100vw - 2 * var(--gutter)); overflow: hidden auto; overscroll-behavior: contain; padding: 6px; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; scrollbar-width: thin; width: max-content; }
+.menu :is(button, .file, fieldset label) { align-items: center; border-radius: var(--radius-cover); color: var(--text-dim); cursor: pointer; display: flex; min-height: 40px; overflow-wrap: anywhere; padding: 4px 14px; position: relative; text-align: start; width: 100%; }
+.menu :is([aria-pressed=true], label:has([type=radio]:checked)) { color: var(--lamp); font-weight: 700; }
+.menu :is(button:focus-visible, label:has(:focus-visible)) { outline: 2px solid var(--text); outline-offset: -2px; }
+@media (hover: hover) { .menu :is(button, .file, fieldset label):hover { background: var(--panel-hover); } }
+@media (pointer: coarse) { .menu :is(button, .file, fieldset label) { min-height: 48px; } }
+.menu [type=radio] { cursor: pointer; inset: 0; margin: 0; opacity: 0; position: absolute; }
+.menu [type=checkbox] { accent-color: var(--lamp); flex: none; height: 18px; margin: 0 var(--space-3) 0 0; width: 18px; }
+
+/* A new playlist, at the end of those there are and in sight however many they are. */
+.menu:has(.new-playlist) { padding-bottom: 0; }
+.new-playlist { align-items: end; background: var(--panel); bottom: 0; position: sticky; z-index: 1; display: flex; gap: 6px; padding: var(--space-3) 14px var(--space-2); }
+.new-playlist > div { flex: 1; min-width: 0; }
+.new-playlist :is(label, p) { display: block; font-size: var(--size-small); }
+.new-playlist label { color: var(--text-dim); padding-bottom: var(--space-1); }
+.new-playlist p { padding-top: var(--space-1); }
+.new-playlist:has(p) { align-items: center; }
+.menu .new-playlist button { background: var(--field); color: var(--text); font-weight: 650; justify-content: center; min-height: var(--touch); width: auto; }
+
+/* The browser's own button for a file speaks the language of the browser, so the label is the button. */
+.file { cursor: pointer; position: relative; }
+.file input[type=file] { cursor: pointer; font-size: 0; inset: 0; min-height: 0; opacity: 0; padding: 0; position: absolute; width: 100%; }
+.file input::file-selector-button { cursor: pointer; }
+.file:has(:focus-visible) { outline: 2px solid; outline-offset: 2px; }

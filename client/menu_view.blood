@@ -1,0 +1,30 @@
+/// The menus that all tiles share. Each tile only has buttons: the browser puts the `value` of the one that was pressed
+/// into the field of the same `name` in the menu it opens. Hundreds of menus of their own would slow every update down.
+namespace client
+
+const OPEN_CARD: str = "open-card"
+const REMOVE_GAME: str = "remove-game"
+const MOVES: str = "moves"
+
+/// The forms and menus that the tiles of a list refer to.
+pub fn tile_controls(playlist: Option<Listed>, manual: bool) -> html.Html {
+    let menus = [status_menu(status) for status in STATUSES]
+    if manual { menus.push(move_menu()) }
+    html"""
+        <form id="$OPEN_CARD" data-event="openCard"></form>
+        ${removal_form(playlist)}
+        $menus
+        """
+}
+
+/// In a playlist the button leaves the library alone.
+priv fn removal_form(playlist: Option<Listed>) -> html.Html {
+    let .Some(open) = playlist else {
+        return html"""
+            <form id="$REMOVE_GAME" data-event="removeGame"></form>
+            """
+    }
+    html"""
+        <form id="$REMOVE_GAME" data-event="setInPlaylist"><input type="hidden" name="playlist" value="${open.id}"></form>
+        """
+}

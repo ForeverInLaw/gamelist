@@ -1,0 +1,43 @@
+/* The head of the wall: which list it is, how it is sorted, and what can be done with it. */
+#list-head { align-items: center; column-gap: var(--space-2); display: flex; min-height: 3.5rem; padding: 0 var(--gutter) var(--space-3); position: relative; z-index: var(--layer-lit); }
+#list-head h2 { min-width: 0; }
+#lists-toggle { display: block; font: 700 var(--size-name)/1 var(--font-name); min-height: var(--touch); overflow-wrap: anywhere; text-align: start; text-wrap: balance; }
+#sort-toggle { color: var(--text-dim); flex: none; font-size: var(--size-small); margin-inline-start: auto; min-height: var(--touch); padding-inline-end: 2px; }
+/* It opens something. */
+.opener::after { flex: none; border: solid; border-width: 0 1.75px 1.75px 0; content: ""; display: inline-block; height: 0.42em; margin-inline-start: 0.5em; rotate: 45deg; translate: 0 -0.24em; width: 0.42em; }
+#lists-toggle::after { border-width: 0 2.5px 2.5px 0; height: 0.28em; margin-inline-start: 0.35em; width: 0.28em; }
+#list-more { background: radial-gradient(circle, currentColor 2px, transparent 2.6px) center / 8px 8px no-repeat, radial-gradient(circle, currentColor 2px, transparent 2.6px) calc(50% - 8px) center / 8px 8px no-repeat, radial-gradient(circle, currentColor 2px, transparent 2.6px) calc(50% + 8px) center / 8px 8px no-repeat; border-radius: var(--radius); color: var(--text-dim); flex: none; font-size: 0; height: var(--touch); width: var(--touch); }
+#list-head button[aria-expanded=true] { color: var(--text); }
+@media (hover: hover) { #sort-toggle:hover, #list-more:hover { color: var(--text); } }
+
+#sort-menu { position-area: block-end span-inline-start; }
+
+/* A new name in place of the old one. */
+#rename, #rename form:first-child { align-items: start; display: flex; gap: var(--space-2); }
+#rename { flex: 1; min-width: 0; }
+#rename form:first-child { flex: 0 1 34rem; min-width: 0; }
+#rename div { flex: 1; min-width: 0; }
+#rename label { clip-path: inset(50%); position: absolute; }
+#rename input { font: 700 var(--size-large)/1 var(--font-name); }
+#rename p { font-size: var(--size-small); padding-top: var(--space-1); }
+#rename button { min-height: var(--touch); padding-inline: var(--space-2); font-weight: 650; }
+
+/* The choice of lists. */
+#lists { max-height: min(34rem, 100% - 8px); max-width: min(22rem, 100vw - 2 * var(--gutter)); min-width: 17rem; }
+#lists li button { align-items: baseline; display: flex; gap: var(--space-4); justify-content: space-between; overflow-wrap: anywhere; }
+#lists li [data-number] { color: var(--text-dim); flex: none; }
+
+/* A game typed in by hand. */
+#add-game { align-items: end; display: grid; gap: var(--space-3); grid-template-columns: 2fr 1fr 1fr 2fr auto auto; padding: var(--space-1) var(--gutter) var(--space-6); position: relative; z-index: var(--layer-lit); }
+#add-game div { position: relative; }
+#add-game label { color: var(--text-dim); display: block; font-size: var(--size-small); padding-bottom: var(--space-1); }
+#add-game p { font-size: var(--size-small); inset: 100% 0 auto; padding-top: 2px; position: absolute; }
+#add-game button { font-weight: 650; min-height: var(--touch); padding-inline: var(--space-3); }
+
+@media (max-width: 66em) and (min-width: 48em) { #add-game { grid-template-columns: 2fr 1fr 1fr; row-gap: var(--space-5); } #add-game div:first-child { grid-column: 1; } }
+@media (max-width: 47.99em) {
+  #list-head { column-gap: 0; min-height: 3rem; padding-bottom: var(--space-2); }
+  #list-head:has(#rename) #sort-toggle { display: none; }
+  #add-game { grid-template-columns: 1fr 1fr; row-gap: var(--space-5); }
+  #add-game div:is(:first-of-type, :nth-of-type(4)) { grid-column: 1 / -1; }
+}

@@ -1,0 +1,47 @@
+/// A port the site is served on.
+namespace server
+
+/// More than `Visitors` lets search at once. They mostly wait: for a turn, for IGDB, for Twitch.
+const WORKERS: u64 = 24
+/// Searches a worker has not looked at yet. Each takes it a moment, unless it is let in.
+const MOST_HANDED_OVER: u64 = 256
+
+priv fn bind(port: u16) -> (http.BoundServer, http.ServerHandle)
+    needs { std.sys.Net, std.sys.Stdio }
+    fails { std.sys.IoError }
+{
+    // Cloudflare adds its own headers to what the browser sends.
+    let config = http.Config { max_head: 16_384, max_headers: 64 }
+    let bound = http.BoundServer.bind(http.ServerConfig { addr: http.ANY_ADDR, port, config })?
+    std.sys.Stdio.eprintln("listening on $port")
+    bound
+}
+
+/// Serves requests that arrive the given `way`, until one of `signals` or until the handle from `bind`
+/// is told to shut down.
+priv fn listen(move server: http.BoundServer, way: Way, web_root: str, signals: Option<view std.sys.SignalWatcher> = .None)
+    needs {
+        Catalog, Answers, Visitors, std.tasks.Tasks, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Signals,
+    }
+    fails { std.sys.IoError, http.RouteConflict, http.WorkerLimitExceeded }
+{
+    let offload = http.OffloadOptions { max_in_flight: MOST_HANDED_OVER }
+    let pool = http.WorkerPool.new(http.WorkerConfig { workers: WORKERS, offload }) catch {
+        e => {
+            server.close()
+            fail e
+        }
+    }
+    defer pool.release()
+    provide {
+        http.SseHub.None, http.Ticker.None, http.PipeLane.None, http.WorkerLane.FromPool(pool),
+        SiteWorker(web_root.clone(), way), Site(web_root.clone(), way),
+    } {
+        scope {
+            let workers = fork { pool.run() }
+            defer workers.join_ok()
+            defer pool.close()
+            if signals is .Some(s) { server.run_on_signals(s)? } else { server.run()? }
+        }
+    }
+}

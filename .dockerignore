@@ -1,0 +1,8 @@
+# Only what the image is built from. Secrets and build output never reach the build context.
+*
+!client
+!server
+!titles
+!web
+!workspace.blood
+!package.lock

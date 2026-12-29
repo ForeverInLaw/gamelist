@@ -1,0 +1,195 @@
+/// A named list of games from the library. It knows them only by id: what the visitor says about a game stays in its
+/// `Entry`. Every part keeps the time of its last change, so two tabs can change one playlist at once.
+namespace client
+
+// `at`, in milliseconds since 1970, goes first in what follows, because the greater of two copies is the one to
+// keep: the later one.
+
+@derive(std.Json, Eq, Ord, Show)
+pub struct Title {
+    pub at: u64 = 0
+    pub text: str = ""
+}
+
+@derive(Copy, std.Json, Eq, Ord, Show)
+pub struct Deletion {
+    pub at: u64 = 0
+    pub deleted: bool = false
+}
+
+/// Whether a game is in a playlist.
+@derive(Copy, std.Json, Eq, Ord, Show)
+pub struct Membership {
+    pub at: u64
+    /// When it was added; none if it was taken out.
+    pub added_at: Option<u64> = .None
+}
+
+/// All it takes to put a game back into a playlist.
+@derive(Eq, Show)
+pub struct TakenOut {
+    pub id: str
+    pub playlist: str
+    pub added_at: u64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Playlist {
+    pub created_at: u64
+    pub title: Title
+    /// A deleted playlist stays in the document, or the copy of another tab would bring it back.
+    pub deletion: Deletion = Deletion {}
+    /// By entry id. A game removed from the library keeps its membership, in case the removal is undone.
+    pub games: std.Map<str, Membership> = std.Map.new<str, Membership>()
+    pub order: Order = Order {}
+}
+
+pub fn Playlist.new(move name: str, now: u64) -> Playlist {
+    Playlist { created_at: now, title: Title { at: now, text: name } }
+}
+
+/// When the game was added, if it is in the playlist.
+pub fn Playlist.added_at(playlist: Playlist, id: str) -> Option<u64> {
+    if playlist.games.get_view(id) is .Some(membership) { membership.added_at } else { .None }
+}
+
+pub fn Playlist.has(playlist: Playlist, id: str) -> bool { playlist.added_at(id) is .Some(_) }
+
+pub fn Playlist.set_added_at(mut playlist: Playlist, id: str, added_at: Option<u64>, now: u64) {
+    let last = if playlist.games.get_view(id) is .Some(membership) { membership.at } else { 0 }
+    playlist.games.insert(id.clone(), Membership { at: later_than(last, now), added_at })
+}
+
+pub fn Playlist.rename(mut playlist: Playlist, name: str, now: u64) {
+    if playlist.title.text != name { playlist.title = Title { at: later_than(playlist.title.at, now), text: name.clone() } }
+}
+
+pub fn Playlist.set_deleted(mut playlist: Playlist, deleted: bool, now: u64) {
+    playlist.deletion = Deletion { at: later_than(playlist.deletion.at, now), deleted }
+}
+
+/// Adds a game, before all others in the manual order.
+pub fn Playlist.add(mut playlist: Playlist, id: str, now: u64) {
+    if playlist.has(id) { return }
+    playlist.set_added_at(id, .Some(now), now)
+    playlist.order.put_first(id, now)
+}
+
+/// Makes `next` the playlist, as a change made now to each part that differs.
+pub fn Playlist.become(mut playlist: Playlist, next: Playlist, now: u64) {
+    playlist.rename(next.title.text, now)
+    if playlist.deletion.deleted != next.deletion.deleted { playlist.set_deleted(next.deletion.deleted, now) }
+    for id in playlist.games.keys() {
+        if playlist.has(id) && !next.has(id) { playlist.set_added_at(id, .None, now) }
+    }
+    for (id, game) in next.games.entries() {
+        if !playlist.games.contains(id) {
+            playlist.games.insert(id.clone(), game)
+        } else if playlist.added_at(id) != game.added_at {
+            playlist.set_added_at(id, game.added_at, now)
+        }
+    }
+    playlist.order.become(next.order, now)
+}
+
+/// Prepares a playlist of a backup for its merge with `here`, so that neither the deletion of the one here nor a game
+/// taken out of it wins.
+pub fn Playlist.outlast_removals(mut playlist: Playlist, here: Playlist) {
+    playlist.created_at = here.created_at
+    if here.deletion.deleted { playlist.deletion = Deletion { at: later_than(here.deletion.at, 0), deleted: false } }
+    playlist.games.for_each_mut { id, mut game =>
+        if !here.has(id) && here.games.get_cloned(id) is .Some(out) { game.at = later_than(out.at, game.at) }
+    }
+}
+
+/// The id of the playlist here that one of a backup stands for: the same one, or else one of the same name, or else
+/// none, which gives its own id. One that the backup also has, under its own id, is another playlist.
+pub fn Library.counterpart(library: Library, id: str, playlist: Playlist, backup: Library) -> str {
+    if library.playlist(id) is .Some(_) { return id.clone() }
+    for here in library.listed() {
+        if !backup.playlists.contains(here.id) && is_same_name(here.name, playlist.title.text) { return here.id.clone() }
+    }
+    id.clone()
+}
+
+/// The later of each part.
+pub fn Playlist.merge(move mine: Playlist, move theirs: Playlist) -> Playlist {
+    let order = mine.order.merge(theirs.order)
+    let games = std.Map.union_with(mine.games, theirs.games) { move a, move b => std.num.max(a, b) }
+    Playlist {
+        created_at: std.num.max(mine.created_at, theirs.created_at), title: std.num.max(mine.title, theirs.title),
+        deletion: std.num.max(mine.deletion, theirs.deletion), games, order,
+    }
+}
+
+/// Lets go of what deleted playlists had in them. Only a tab that still has it can undo such a deletion.
+pub fn Library.forget_deleted(mut library: Library) {
+    library.playlists.for_each_mut { _, mut playlist =>
+        if playlist.deletion.deleted {
+            playlist = Playlist { created_at: playlist.created_at, title: Title {}, deletion: playlist.deletion }
+        }
+    }
+}
+
+/// Takes a game that is not in the library out of the playlists it was in when it was removed. The time is that of
+/// a change made then, so that whatever another tab does with the game now is later.
+pub fn Library.forget_places(mut library: Library, id: str) {
+    library.playlists.for_each_mut { _, mut playlist => if playlist.has(id) { playlist.set_added_at(id, .None, 0) } }
+}
+
+/// Does not give out a deleted one.
+pub fn Library.playlist(library: Library, id: str) -> Option<Playlist> {
+    let .Some(playlist) = library.playlists.get_cloned(id) else { return .None }
+    if playlist.deletion.deleted { .None } else { .Some(playlist) }
+}
+
+/// A playlist as the page lists it.
+@derive(Eq, Ord, Show)
+pub struct Listed {
+    pub created_at: u64
+    pub id: str
+    pub name: str
+}
+
+pub fn Playlist.listed(playlist: Playlist, id: str) -> Listed {
+    Listed { created_at: playlist.created_at, id: id.clone(), name: playlist.title.text.clone() }
+}
+
+/// In the order they were created.
+pub fn Library.listed(library: Library) -> Vec<Listed> {
+    let all: Vec<Listed> = []
+    library.playlists.for_each { id, playlist =>
+        if !playlist.deletion.deleted {
+            all.push(playlist.listed(id))
+        }
+    }
+    all.sort()
+    all
+}
+
+pub fn Library.is_in_playlist(library: Library, id: str, playlist: str) -> bool {
+    if library.playlists.get_view(playlist) is .Some(found) { found.has(id) } else { false }
+}
+
+/// Whether the game is in a playlist that it was not in `before`.
+pub fn Library.has_joined(library: Library, id: str, before: Library) -> bool {
+    for playlist in library.listed() {
+        if library.is_in_playlist(id, playlist.id) && !before.is_in_playlist(id, playlist.id) { return true }
+    }
+    false
+}
+
+pub fn Library.count_in_playlist(library: Library, playlist: str) -> u64 {
+    let count: u64 = 0
+    for entry in library.entries {
+        if library.is_in_playlist(entry.id, playlist) { count += 1 }
+    }
+    count
+}
+
+/// The games of a playlist as a library of their own, in its order.
+pub fn Library.part(library: Library, playlist: Playlist) -> Library {
+    let entries = [entry.clone() for entry in library.entries if playlist.has(entry.id)]
+    entries.sort_by_key { entry => playlist.added_at(entry.id) ?? 0 }
+    Library { entries, order: playlist.order.clone() }
+}

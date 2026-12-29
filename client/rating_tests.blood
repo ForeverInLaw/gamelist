@@ -1,0 +1,52 @@
+namespace client
+
+fn rate(mut app: App, id: str, rating: str) -> Reply fails { std.json.Bad } {
+    press(mut app, "{\"type\":\"rate\",\"id\":\"$id\",\"rating\":\"$rating\"}")?
+}
+
+const CHOICES: [str; 11] = ["", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
+
+/// Which choices the card marks as the current one; the empty one is no rating.
+fn chosen_rating(page: str) -> str {
+    let card = card_in(page)
+    std.text.join(["[$c]" for c in CHOICES if card.contains("value=\"$c\" checked")], "")
+}
+
+test "a rating from 1 to 10 shows in the card and in the grid, and is there on the next visit" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = add(mut app, "a2", "Celeste")
+    let opened_card = open_card(mut app, "a1")?
+    assert chosen_rating(opened_card.html) == "[]"
+    assert !tile_of(opened_card, "a1")?.contains("/10")
+    for rating in ["1", "10", "7"] {
+        let reply = rate(mut app, "a1", rating)?
+        assert chosen_rating(reply.html) == "[$rating]"
+        assert tile_of(reply, "a1")?.contains(">$rating/10<")
+        assert !tile_of(reply, "a2")?.contains("/10")
+        assert next_visit(saved_document(reply)?).contains(">$rating/10<")
+    }
+}
+
+test "a rating can be taken back" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let _ = open_card(mut app, "a1")?
+    let _ = rate(mut app, "a1", "7")?
+    let reply = rate(mut app, "a1", "")?
+    assert chosen_rating(reply.html) == "[]"
+    assert !reply.html.contains("/10")
+    assert !next_visit(saved_document(reply)?).contains("/10")
+}
+
+test "a rating that is not one of the choices, or for an unknown game, changes nothing" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let before = rate(mut app, "a1", "7")?
+    for rating in ["0", "11", "-1", "7.5", "best", "99999999999999999999999"] {
+        let reply = rate(mut app, "a1", rating)?
+        assert reply.html == before.html
+        assert reply.commands.is_empty()
+    }
+    assert rate(mut app, "nope", "3")?.commands.is_empty()
+}

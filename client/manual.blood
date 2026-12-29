@@ -1,0 +1,52 @@
+/// A game typed in by hand.
+namespace client
+
+// In UTF-16 units, because that is how `maxlength` counts.
+const TITLE_LIMIT: u64 = 200
+const PLATFORM_LIMIT: u64 = 100
+
+fn is_year(year: u64) -> bool { year >= 1000 && year <= 9999 }
+
+/// The fields as they were typed.
+@derive(Eq, Show)
+pub struct ManualForm {
+    pub name: str
+    pub year: str
+    pub platform: str
+    pub cover: str
+}
+
+/// What to tell the visitor about each field.
+@derive(Eq, Show)
+pub struct ManualErrors {
+    pub name: Option<str> = .None
+    pub year: Option<str> = .None
+    pub cover: Option<str> = .None
+}
+
+pub fn ManualForm.read(form: ManualForm) -> std.Result<Game, ManualErrors> {
+    let errors = ManualErrors {}
+    let name = form.name.trim()
+    if name.is_empty() { errors.name = .Some(NAME_ERROR) }
+
+    let year: Option<u32> = .None
+    if !form.year.trim().is_empty() {
+        let typed = std.num.parse_u64(form.year.trim()) ?? 0
+        if is_year(typed) { year = .Some(typed.to_u32()) } else { errors.year = .Some(YEAR_ERROR) }
+    }
+
+    let cover: Option<str> = .None
+    if !form.cover.trim().is_empty() {
+        cover = web_url(form.cover)
+        if cover is .None { errors.cover = .Some(COVER_ERROR) }
+    }
+
+    if errors != (ManualErrors {}) { return .Err(errors) }
+    let platform = form.platform.trim()
+    .Ok(Game { name, year, platforms: if platform.is_empty() { [] } else { [platform] }, cover })
+}
+
+/// The element to send the visitor to.
+pub fn ManualErrors.first_field(errors: ManualErrors) -> str {
+    if errors.name is .Some(_) { NAME_FIELD } else if errors.year is .Some(_) { YEAR_FIELD } else { COVER_FIELD }
+}
