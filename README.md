@@ -27,12 +27,13 @@ By default all visitors count as one, because on the published port anyone can w
 
 ### Behind a Cloudflare Tunnel
 
-`TUNNEL_PORT` opens a second port, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
+The site has a second port, 8081, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
 
-1. Set `TUNNEL_PORT: 8081` under `environment` of the `site` service.
-2. Run `cloudflared` as another service of the same compose project and point the tunnel at `http://site:8081`, not at 8080.
-3. Never add 8081 to `ports`, and let no other container join the project's network: whoever reaches this port can pretend to be any visitor.
-4. In Cloudflare, leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off.
+1. Put `TUNNEL_TOKEN=...` into `.env.tunnel` next to `compose.yaml`, readable only by its owner.
+2. In Cloudflare, point the public hostname of the tunnel at `http://site:8081`, not at 8080. Leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off.
+3. `docker compose --profile tunnel up --detach --build --wait` starts the site and the tunnel. `scripts/remote.sh deploy` does the same once the file is there.
+
+Never add 8081 to `ports`, and let no other container join the project's network: whoever reaches this port can pretend to be any visitor.
 
 ## Test
 
@@ -49,6 +50,8 @@ bash scripts/remote.sh check
 bash scripts/remote.sh blood test client
 bash scripts/remote.sh deploy              # builds and starts the site in /opt/gamelist
 ```
+
+Deploying takes the files as they are in the working tree. To return to an earlier version, `git switch --detach` to its commit and deploy again. A list saved by a newer version may be unreadable to an older one; the page then says so and leaves the list as it is.
 
 After a change to `deps` in a `package.blood`, run `blood pkg lock` in the toolchain and commit `package.lock`.
 
