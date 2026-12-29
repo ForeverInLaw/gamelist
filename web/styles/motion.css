@@ -54,7 +54,8 @@ button, .rate label { transition: background-color var(--duration-quick) ease, c
 }
 
 #toast { opacity: 1; transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-slow) var(--ease-out), visibility 0s; }
-#toast:is(:has(#status:empty), [data-motion-quiet]) { opacity: 0; transform: translateY(16px) scale(0.97); transition: opacity var(--duration-quick) ease, transform var(--duration-fast) var(--ease-out), visibility 0s var(--duration-fast); visibility: hidden; }
+/* One with something to press is never quiet, or the focus could not go there in the update that brings it. */
+#toast:is(:has(#status:empty), [data-motion-quiet]:not(:has(button, input))) { opacity: 0; transform: translateY(16px) scale(0.97); transition: opacity var(--duration-quick) ease, transform var(--duration-fast) var(--ease-out), visibility 0s var(--duration-fast); visibility: hidden; }
 
 .motion-over { border-radius: var(--radius-cover); height: 100%; inset: 0; object-fit: cover; pointer-events: none; position: absolute; width: 100%; }
 

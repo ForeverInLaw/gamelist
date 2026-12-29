@@ -55,6 +55,8 @@ function focus(element) {
   // What is in a closed popover cannot take the focus, but the button that opens it can.
   const popover = element?.closest("[popover]:not(:popover-open)");
   const target = popover?.checkVisibility() === false ? document.querySelector(`[popovertarget="${popover.id}"]`) : element;
+  // Its own menu has served, then.
+  target?.popoverTargetElement?.togglePopover(false);
   target?.focus();
   if (target?.readOnly) target.select();
   // An element that has the focus already may have moved out of sight with it.

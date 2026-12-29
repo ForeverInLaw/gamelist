@@ -79,6 +79,8 @@ test("the focus goes to the nearest game when the card's game has left the filte
 
 test("a game removed from its card comes back with its rating and note", async ({ page }) => {
   await start(page, "Hades");
+  // The message about the game has left by itself: the next one must be able to take the focus all the same.
+  await expect(page.getByRole("status")).toBeHidden();
   await cover(page, "Hades").click();
   await rating(page, "10").click();
   await note(page).fill("co-op");

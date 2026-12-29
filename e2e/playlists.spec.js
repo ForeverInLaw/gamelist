@@ -25,7 +25,9 @@ test("a playlist is created, filled, renamed, deleted and brought back from the 
   await expect(lists(page)).toBeHidden();
   await openLists(page);
   await expect(newName(page)).toHaveValue("");
-  await page.keyboard.press("Escape");
+  // The focus takes the menu away with it, so that it never lies over what has the focus.
+  await page.getByRole("button", { name: "More for Co-op" }).focus();
+  await expect(lists(page)).toBeHidden();
   await expect(page.getByText("This playlist is empty")).toBeVisible();
 
   await page.getByLabel("Search games").fill("over");
