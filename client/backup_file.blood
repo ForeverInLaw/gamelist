@@ -8,7 +8,7 @@ const PLAYLISTS_LIMIT: u64 = 1_000
 
 /// In UTF-16 units, as `clip` counts. Longer than any name there is.
 const TEXT_LIMIT: u64 = 500
-const LINK_LIMIT: u64 = 2_000
+const COVER_LIMIT: u64 = 2_000
 /// Of the platforms and genres of one game.
 const FACTS_LIMIT: u64 = 100
 const ID_LIMIT: u64 = 100
@@ -44,7 +44,7 @@ priv fn read_entry(entry: Entry) -> Entry fails { Unreadable } {
 
     let cover: Option<str> = .None
     if known.cover is .Some(link) { cover = web_url(link) }
-    if cover is .Some(link) && clip(link, LINK_LIMIT) != link { cover = .None }
+    if cover is .Some(link) && clip(link, COVER_LIMIT) != link { cover = .None }
     let rating = entry.rating
     if rating is .Some(value) && (value < 1 || value > TOP_RATING) { rating = .None }
     Entry {

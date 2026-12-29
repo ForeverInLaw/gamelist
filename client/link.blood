@@ -1,0 +1,194 @@
+/// The link that shows a list to someone else. The whole list is in the fragment of the address, the part after `#` that
+/// a browser never sends: `#list=<data>.1`. The data is JSON under zlib, whose checksum finds a changed character, in
+/// base64url. The number of the format comes last, so that a link cut short on its way is not taken for a whole one.
+namespace client
+
+const LINK_START: str = "#list="
+/// Links made before must stay readable, so raise it only when an older page would read a new link wrongly.
+const LINK_VERSION: u64 = 1
+
+/// A link is one message: Discord takes 2,000 characters (https://docs.discord.com/developers/resources/message) and
+/// Telegram 4,096 (https://core.telegram.org/bots/api#sendmessage); browsers take far more. The rest is for the address
+/// of the site.
+const LINK_LIMIT: u64 = 1_900
+
+// A link can come from anyone, so a few characters must not turn into more than a page can show.
+const MOST_SHARED: u64 = 1_000
+/// In bytes of JSON.
+const LONGEST_LIST: u64 = 64_000
+/// In characters; what holds `LONGEST_LIST` is shorter even if it does not compress.
+const LONGEST_DATA: u64 = 90_000
+
+/// The greatest id the server takes.
+const LAST_CATALOG_ID: u64 = 2_147_483_647
+const TITLE_LIMIT: u64 = 200
+const PLATFORM_LIMIT: u64 = 100
+const MOST_PLATFORMS: u64 = 20
+
+@derive(std.Json, Eq, Show)
+priv struct Packed {
+    /// Of the playlist; none for a library.
+    @std.Json(omit_empty)
+    n: str = ""
+    /// For each game its id in the catalog, a letter for the status, and a capital letter from A to J for a rating from 1
+    /// to 10. A game without an id is the next one of `m`.
+    g: str
+    @std.Json(omit_empty)
+    m: Vec<PackedGame> = []
+}
+
+/// A game typed in by hand.
+@derive(std.Json, Eq, Show)
+priv struct PackedGame {
+    n: str
+    @std.Json(omit_empty)
+    y: Option<u32> = .None
+    @std.Json(omit_empty)
+    p: Vec<str> = []
+    @std.Json(omit_empty)
+    c: Option<str> = .None
+}
+
+/// What a link says about a list.
+@derive(Eq, Show)
+pub struct Packet {
+    /// Empty for a library.
+    pub name: str
+    pub games: Vec<SharedGame>
+}
+
+@derive(Eq, Show)
+pub struct SharedGame {
+    pub found: Found
+    pub status: Status
+    pub rating: Option<u8> = .None
+}
+
+/// What the page has of a shared game.
+@derive(Eq, Show)
+pub enum Found {
+    /// Only its id in the catalog, so far.
+    Sought(u64)
+    Known(Game)
+    /// The catalog no longer has it.
+    Gone
+}
+
+/// Why a link shows no list.
+@derive(Copy, Eq, Show)
+pub enum BadLink {
+    Damaged
+    /// Made by a version of the site that this page does not know yet.
+    Newer
+}
+
+@derive(Copy, Eq, Show)
+pub struct TooLong {}
+
+/// The fragment for these games. What the visitor wrote about them stays out.
+pub fn write_link(name: str, entries: Vec<Entry>) -> str fails { TooLong } {
+    if entries.len() > MOST_SHARED { fail TooLong {} }
+    let packed = Packed { n: name.clone(), g: "" }
+    for entry in entries {
+        if catalog_id(entry.game) is .Some(id) { packed.g.push("$id") } else { packed.m.push(pack(entry.game)) }
+        packed.g.push(status_letter(entry.status))
+        if entry.rating is .Some(rating) { packed.g.push(rating_letter(rating)) }
+    }
+    let text = std.json.encode(packed)
+    if text.len() > LONGEST_LIST { fail TooLong {} }
+    let data = std.enc.base64_str(std.compress.deflate.deflate_zlib_level(std.bytes.of_str(text), 9), .UrlNoPad)
+    let link = "$LINK_START$data.$LINK_VERSION"
+    if link.len() > LINK_LIMIT { fail TooLong {} }
+    link
+}
+
+/// Nothing when the address is not that of a shared list.
+pub fn read_link(fragment: str) -> Option<Packet> fails { BadLink } {
+    let rest = fragment.strip_prefix(LINK_START) ?? return .None
+    let dot = rest.rfind(".") ?? fail .Damaged
+    let version = std.num.parse_u64(rest[dot + 1..]) ?? 0
+    if version > LINK_VERSION { fail .Newer }
+    if version < LINK_VERSION || dot > LONGEST_DATA { fail .Damaged }
+    .Some(unpack(rest[..dot]) ?? fail .Damaged)
+}
+
+priv fn unpack(data: str) -> Packet fails { BadLink } {
+    let options = std.compress.deflate.Options { max_out: LONGEST_LIST, max_blocks: 1_000 }
+    let bytes = std.enc.base64_decode_vec(std.bytes.of_str(data), .UrlNoPad) ?? fail BadLink.Damaged
+    let text = std.compress.deflate.inflate_zlib(bytes, options) ?? fail BadLink.Damaged
+    let packed = std.json.decode_bytes<Packed>(text) ?? fail BadLink.Damaged
+    Packet { name: clip(packed.n.trim(), NAME_LIMIT), games: read_shared(packed.g, packed.m)? }
+}
+
+priv fn read_shared(text: str, by_hand: Vec<PackedGame>) -> Vec<SharedGame> fails { BadLink } {
+    let games: Vec<SharedGame> = []
+    let seen = std.Set.new<u64>()
+    let used: u64 = 0
+    let id: Option<u64> = .None
+    for c in text.chars() {
+        if c >= '0' && c <= '9' {
+            let longer = (id ?? 0) * 10 + (c - '0').to_u64()
+            if longer < 1 || longer > LAST_CATALOG_ID { fail .Damaged }
+            id = .Some(longer)
+        } else if c >= 'A' && c <= 'J' {
+            if id is .Some(_) || games.is_empty() || games[games.len() - 1].rating is .Some(_) { fail .Damaged }
+            games[games.len() - 1].rating = .Some((c - 'A').to_u8() + 1)
+        } else {
+            let status = status_of(c)?
+            if games.len() == MOST_SHARED { fail .Damaged }
+            let found = Found.Gone
+            if id is .Some(known) {
+                if !seen.insert(known) { fail .Damaged }
+                found = .Sought(known)
+            } else {
+                if used == by_hand.len() { fail .Damaged }
+                found = .Known(unpack_game(by_hand[used])?)
+                used += 1
+            }
+            id = .None
+            games.push(SharedGame { found, status })
+        }
+    }
+    if id is .Some(_) || used != by_hand.len() || games.is_empty() { fail .Damaged }
+    games
+}
+
+/// None for a game typed in by hand.
+priv fn catalog_id(game: Game) -> Option<u64> {
+    let .Some(id) = game.id else { return .None }
+    if id < 1 || id > LAST_CATALOG_ID { .None } else { .Some(id) }
+}
+
+priv fn pack(game: Game) -> PackedGame {
+    PackedGame { n: game.name.clone(), y: game.year, p: game.platforms.clone(), c: game.cover.clone() }
+}
+
+/// Keeps to what the form for such a game would let through.
+priv fn unpack_game(packed: PackedGame) -> Game fails { BadLink } {
+    let name = clip(packed.n.trim(), TITLE_LIMIT)
+    if name.is_empty() { fail .Damaged }
+    let year = packed.y
+    if (year ?? 1000) < 1000 || (year ?? 1000) > 9999 { fail .Damaged }
+    let platforms = [clip(platform, PLATFORM_LIMIT) for platform in packed.p]
+    platforms.truncate(MOST_PLATFORMS)
+    Game { name, year, platforms, cover: if packed.c is .Some(link) { web_url(link) } else { .None } }
+}
+
+priv fn status_letter(status: Status) -> str {
+    match status {
+        .WantToPlay => "w"
+        .Playing => "p"
+        .Completed => "c"
+        .OnHold => "h"
+        .Dropped => "d"
+    }
+}
+
+priv fn status_of(letter: u32) -> Status fails { BadLink } {
+    for status in STATUSES {
+        if status_letter(status) == std.text.from_scalar(letter) { return status }
+    }
+    fail .Damaged
+}
+
+priv fn rating_letter(rating: u8) -> str { std.text.from_scalar(('A' + rating - 1).to_u32()) }

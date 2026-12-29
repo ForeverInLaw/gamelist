@@ -13,7 +13,14 @@ const commands = {
     field.value = "";
   },
   search: ({ request, text }, report) => {
-    askCatalog(text).then((answer) => report({ type: "searchAnswered", request, ...answer }));
+    askCatalog("search", { q: text }).then((answer) => report({ type: "searchAnswered", request, ...answer }));
+  },
+  fetchGames: ({ request, ids }, report) => {
+    askCatalog("games", { ids }).then((answer) => report({ type: "gamesAnswered", request, ...answer }));
+  },
+  copyLink: ({ fragment }, report) => {
+    const link = location.origin + location.pathname + fragment;
+    copyText(link).then((copied) => report(copied ? { type: "linkCopied" } : { type: "linkRefused", link }));
   },
   fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
@@ -21,10 +28,21 @@ const commands = {
   focus: ({ id }) => {
     const element = document.getElementById(id);
     element?.focus();
+    if (element?.readOnly) element.select();
     // An element that has the focus already may have moved out of sight with it.
     element?.scrollIntoView({ block: "nearest" });
   },
 };
+
+/** Resolves to false when the browser refuses, or offers no clipboard because the page came over plain HTTP. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function download(name, blob) {
   const link = document.createElement("a");

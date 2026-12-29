@@ -432,3 +432,26 @@ test "the page says once where the list is kept" {
     }
     assert !next_visit("{\"schema\":8,\"entries\":[]}").contains("downloadList")
 }
+
+test "a list that is too long for a link can be taken as a file, with its notes" {
+    let games = std.text.join(["{\"id\":\"catalog-${at * 7919 + 1}\",\"game\":{\"id\":${at * 7919 + 1},\"name\":\"Game\"},\"added_at\":5,\"note\":\"from Ann\"}" for at in 0..1000u64], ",")
+    let app = opened(.Some("{\"schema\":8,\"entries\":[$games]}"))
+    let toast = part(send(mut app, .CopyLink).html, "<div id=\"toast\"", "</div>")?
+    assert toast.contains("notes included")
+    assert toast.contains("data-event=\"downloadList\"")
+    let other = opened(.None)
+    let reply = load(mut other, backup_of(mut app)?, .ReplaceWithBackup)
+    assert counts(reply)? == "[1000] 1000 0 0 0 0"
+    assert card_in(open_card(mut other, "catalog-7920")?.html).contains("from Ann")
+}
+
+test "a shared list has no backup of its own, and a file chosen before it opened is dropped" {
+    let app = library_of(["One"])
+    let file = backup_of(mut app)?
+    let _ = offer(mut app, file)
+    assert !send(mut app, .AddressChanged { fragment: FRIENDS }).html.contains("backup")
+    let _ = offer(mut app, file)
+    let home = send(mut app, .AddressChanged { fragment: "" })
+    assert home.html.contains("id=\"backup\"")
+    assert !home.html.contains("backup-offer")
+}

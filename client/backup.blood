@@ -44,6 +44,8 @@ priv fn App.refuse_backup(mut app: App, text: str) -> Vec<Command> {
 }
 
 fn App.offer_backup(mut app: App, name: str, content: Option<str>) -> Vec<Command> {
+    // The visitor has opened a shared list meanwhile, which has no place for a choice about their own.
+    if app.shared is .Some(_) { return [] }
     let .Some(text) = content else { return app.refuse_backup(FILE_NOT_READ) }
     let replica = read_backup(text) catch {
         Unreadable.Damaged => return app.refuse_backup(NOT_A_BACKUP)

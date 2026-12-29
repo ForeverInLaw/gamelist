@@ -5,6 +5,8 @@ pub shareable service Answers {
     /// What `Catalog.search` would answer, if that takes no request. Never waits, so it is safe on the
     /// reactor thread.
     fn known(text: str) -> Option<Vec<Game>>
+    /// The same for `Catalog.games`.
+    fn known_games(ids: Vec<u64>) -> Option<Vec<Game>>
 }
 
 /// Something the catalog can be asked, written in one way only.
@@ -35,6 +37,8 @@ pub layer Catalog.Cached: Catalog, Answers needs { Catalog, std.sys.Clock } fail
         recall(kept, .Titled(words))
     }
 
+    fn known_games(ids: Vec<u64>) -> Option<Vec<Game>> { recall(kept, .Numbered(in_order(ids))) }
+
     fn search(text: str) -> Vec<Game> fails { CatalogError } {
         let words = search_words(text)
         if words.is_empty() { return [] }
@@ -43,14 +47,20 @@ pub layer Catalog.Cached: Catalog, Answers needs { Catalog, std.sys.Clock } fail
 
     fn games(ids: Vec<u64>) -> Vec<Game> fails { CatalogError } {
         if ids.is_empty() { return [] }
-        let sorted = ids.clone()
-        sorted.sort_u64()
-        ask_once(kept, asking, .Numbered(sorted))?
+        ask_once(kept, asking, .Numbered(in_order(ids)))?
     }
 }
 
 /// The searched words. The catalog does not tell capitals from small letters.
 priv fn search_words(text: str) -> str { std.text.join(words_of(text), " ").lower() }
+
+/// So that one set of games is one question.
+priv fn in_order(ids: Vec<u64>) -> Vec<u64> {
+    let sorted = ids.clone()
+    sorted.sort_u64()
+    sorted.dedup()
+    sorted
+}
 
 priv fn nothing_kept() -> std.sync.Shared<std.sync.Mutex<cache.Cache<Question, Vec<Game>>>> fails { cache.Error } {
     let config = cache.Config { max_entries: MOST_ANSWERS, max_weight: MOST_KEPT, ttl_ns: KEPT_FOR }

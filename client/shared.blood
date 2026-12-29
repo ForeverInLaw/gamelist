@@ -1,0 +1,190 @@
+/// A list that someone else shared: opening its link, asking the catalog about its games, and taking them over.
+namespace client
+
+@derive(Eq, Show)
+pub enum Shared {
+    Unreadable(BadLink)
+    Open(SharedList)
+}
+
+@derive(Eq, Show)
+pub struct SharedList {
+    /// Empty for a library.
+    pub name: str
+    pub games: Vec<SharedGame>
+    /// The question to the catalog that is still open.
+    pub waiting: Option<str> = .None
+    /// `Busy` or `Unavailable` if the catalog did not answer the last one.
+    pub failure: Outcome = .Blank
+}
+
+/// How many games to ask the server for at once; it takes no more than 100. One question follows the answer to the
+/// other, so the longest list takes ten of the 40 that one visitor has in a row.
+const SHARED_AT_ONCE: u64 = 100
+
+/// Shows what the address of the page says: a shared list, or the visitor's own.
+fn App.open_address(mut app: App, fragment: str, context: Context) -> Vec<Command> {
+    app.shared = match try read_link(fragment) {
+        .Ok(.None) => .None
+        .Ok(.Some(packet)) => .Some(.Open(SharedList { name: packet.name, games: packet.games }))
+        .Err(reason) => .Some(.Unreadable(reason))
+    }
+    if app.shared is .Some(_) {
+        // Whatever was half done on the page before is gone with its fields, and so is what the last notice was about.
+        app.card = .None
+        app.renaming = false
+        app.name_error = .None
+        app.manual_errors = ManualErrors {}
+        app.search = Search {}
+        app.loading = .Idle
+        if app.notice != .Some(.Recovered) { app.notice = .None }
+    }
+    app.ask_for_shared(context)
+}
+
+/// The visitor followed a link on the page, or went back or forward.
+fn App.change_address(mut app: App, fragment: str, context: Context) -> Vec<Command> {
+    let before = app.shared.clone()
+    let commands = app.open_address(fragment, context)
+    // What had the focus went away with the page before.
+    if before is .Some(_) || app.shared is .Some(_) { commands.push(.Focus { id: PAGE }) }
+    commands
+}
+
+/// The ids the catalog is asked for next, or has just been asked for.
+priv fn SharedList.next_ids(list: SharedList) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for game in list.games {
+        if game.found is .Sought(id) && ids.len() < SHARED_AT_ONCE { ids.push(id) }
+    }
+    ids
+}
+
+fn App.ask_for_shared(mut app: App, context: Context) -> Vec<Command> {
+    let .Some(.Open(list)) = app.shared.clone() else { return [] }
+    let ids = list.next_ids()
+    if ids.is_empty() || list.waiting is .Some(_) { return [] }
+    list.waiting = .Some(context.new_id.clone())
+    list.failure = .Blank
+    app.shared = .Some(.Open(list))
+    [.FetchGames { request: context.new_id.clone(), ids }]
+}
+
+fn App.retry_shared(mut app: App, context: Context) -> Vec<Command> {
+    let commands = app.ask_for_shared(context)
+    // The button that had the focus goes away with the failure.
+    commands.push(.Focus { id: PAGE })
+    commands
+}
+
+fn App.take_shared_answer(mut app: App, request: str, status: u32, body: str, context: Context) -> Vec<Command> {
+    let .Some(.Open(list)) = app.shared.clone() else { return [] }
+    if list.waiting != .Some(request.clone()) { return [] }
+    list.waiting = .None
+    match read_answer(status, body) {
+        .Found { games } => list.settle(games)
+        failure => list.failure = failure
+    }
+    let failed = list.failure != .Blank
+    app.shared = .Some(.Open(list))
+    if failed { [] } else { app.ask_for_shared(context) }
+}
+
+/// Sorts the answer to the last question into the list. What is not in it, the catalog does not have.
+priv fn SharedList.settle(mut list: SharedList, answer: Vec<Game>) {
+    let asked = list.next_ids()
+    let known: std.Map<u64, Game> = std.Map.new<u64, Game>()
+    for game in answer {
+        if game.id is .Some(id) { known.insert(id, game.clone()) }
+    }
+    for at in 0..list.games.len() {
+        if list.games[at].found is .Sought(id) && asked.contains(id) {
+            list.games[at].found = if known.get_cloned(id) is .Some(game) { Found.Known(game) } else { Found.Gone }
+        }
+    }
+}
+
+/// Whether the library has the game. One typed in by hand is recognised by its name and year.
+pub fn Library.knows(library: Library, game: Game) -> bool {
+    if game.id is .Some(id) { return library.get(catalog_entry(id)) is .Some(_) }
+    let name = std.text.lower(game.name)
+    for entry in library.entries {
+        if entry.game.id is .None && entry.game.year == game.year && std.text.lower(entry.game.name) == name { return true }
+    }
+    false
+}
+
+/// The places in the list of the games that can be added.
+pub fn SharedList.missing(list: SharedList, library: Library) -> Vec<u64> {
+    [at for at in 0..list.games.len() if list.games[at].found is .Known(game) && !library.knows(game)]
+}
+
+/// `place` is that of the game in the list.
+fn App.add_shared(mut app: App, place: str, context: Context) -> Vec<Command> {
+    let at = std.num.parse_u64(place) ?? return []
+    let added = app.add_from_shared([at], context)
+    if added.is_empty() { return [] }
+    app.notice = .Some(.SharedAdded { added, button: shared_button(at) })
+    []
+}
+
+fn App.add_all_shared(mut app: App, context: Context) -> Vec<Command> {
+    let .Some(.Open(list)) = app.shared.clone() else { return [] }
+    let added = app.add_from_shared(list.missing(app.library), context)
+    if added.is_empty() { return [] }
+    app.notice = .Some(.SharedAdded { added, button: ADD_ALL_SHARED })
+    // The button that had the focus went away with the last missing game.
+    [.Focus { id: UNDO_BUTTON }]
+}
+
+/// Adds what the library lacks as any new game: what the other person thinks of it is not taken over.
+priv fn App.add_from_shared(mut app: App, places: Vec<u64>, context: Context) -> Vec<Entry> {
+    let added: Vec<Entry> = []
+    let .Some(.Open(list)) = app.shared.clone() else { return added }
+    if app.blocked is .Some(_) { return added }
+    // The library shows the newest first, so the last one goes first to keep them in the order of the list.
+    let last_first = places.clone()
+    last_first.reverse()
+    for at in last_first {
+        if at < list.games.len() && list.games[at].found is .Known(game) && !app.library.knows(game) {
+            let id = if game.id is .Some(known) { catalog_entry(known) } else { "${context.new_id}-$at" }
+            let entry = Entry { id, game: game.clone(), added_at: context.now }
+            app.library.add(entry.clone())
+            added.push(entry)
+        }
+    }
+    added
+}
+
+/// Takes the added games out again, except those the visitor has done something with since.
+fn App.undo_shared(mut app: App, added: Vec<Entry>, button: str) -> Vec<Command> {
+    for entry in added {
+        if app.library.get(entry.id) == .Some(entry.clone()) { let _ = app.library.remove(entry.id) }
+    }
+    [.Focus { id: if app.shared is .Some(_) { button.clone() } else { PAGE } }]
+}
+
+/// Copies the link to the list the page is about, whatever part of it the filter shows.
+fn App.copy_link(mut app: App) -> Vec<Command> {
+    let list = app.list().shown(.All)
+    if list.is_empty() { return [] }
+    let name = if app.open_playlist() is .Some(playlist) { playlist.title.text } else { "" }
+    match try write_link(name, list) {
+        .Ok(fragment) => [.CopyLink { fragment }]
+        .Err(_) => {
+            app.notice = .Some(.LinkTooLong)
+            []
+        }
+    }
+}
+
+fn App.link_copied(mut app: App) -> Vec<Command> {
+    app.notice = .Some(.LinkCopied)
+    []
+}
+
+/// The browser did not let the page copy it, so the visitor has to.
+fn App.link_refused(mut app: App, link: str) -> Vec<Command> {
+    app.notice = .Some(.LinkRefused { link: link.clone() })
+    [.Focus { id: LINK_FIELD }]
+}
