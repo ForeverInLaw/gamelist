@@ -20,9 +20,17 @@ test("a first visit starts a list with one press, and the stage leads on from th
     await page.evaluate(() => scrollTo(0, 0));
     await atRest(page);
     // By hand: hover() scrolls the page in Firefox, and then the stage is out of sight.
-    const { x, y } = await page.getByRole("button", { name: "Open Hades" }).boundingBox();
-    await page.mouse.move(x + 40, y + 40);
+    const pointAt = async (name) => {
+      const { x, y } = await page.getByRole("button", { name: `Open ${name}` }).boundingBox();
+      await page.mouse.move(x + 40, y + 40);
+    };
+    await pointAt("Hades");
     await expect(preview).toContainText("Hades");
+    await expect(preview).toHaveCSS("opacity", "1");
+    // The one that is on the stage already leaves it as it is.
+    await pointAt("Portal 2");
+    await expect(preview).toHaveCSS("opacity", "0");
+    await pointAt("Hades");
     await expect(preview).toHaveCSS("opacity", "1");
     await stage.getByRole("button", { name: "Details" }).hover();
     await expect(preview).toHaveCSS("opacity", "0");

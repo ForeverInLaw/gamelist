@@ -49,7 +49,9 @@ export class Stage {
     this.scrolled();
     // Under the results of a search, or far down the wall, nobody would see the name.
     const isInSight = element && !element.closest("[inert]") && element.getBoundingClientRect().bottom > innerHeight * 0.3;
-    this.tell(tile && !card && isInSight && tile.querySelector("h3") ? tile : null);
+    // The game that is on the stage already keeps its buttons there.
+    const isAnother = tile?.querySelector("h3") && nameOf(tile) !== this.name;
+    this.tell(isAnother && !card && isInSight ? tile : null);
   }
 
   /** The picture is bright only where it is what the page is about. */
