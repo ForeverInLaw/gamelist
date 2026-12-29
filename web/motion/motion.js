@@ -7,6 +7,8 @@ import { Light } from "./light.js";
 import { changeNumber, numberIn } from "./number.js";
 import { Wall } from "./wall.js";
 
+export { EASE_OUT, isCalm } from "./calm.js";
+
 const QUIET_AFTER = 3200; // ms that a message stays if there is nothing to do about it
 
 export class Motion {

@@ -1,6 +1,6 @@
 // Dragging the tiles of a list marked `data-drop="eventName"`. The event tells which tile was let go, and
 // before or after which other one; where that puts it is up to the client. A tile names itself in `data-id`.
-import { EASE_OUT, isCalm } from "./motion/calm.js";
+import { EASE_OUT, isCalm } from "./motion/motion.js";
 import Sortable from "./vendor/sortablejs-1.15.7/sortable.esm.js";
 
 let sortable;

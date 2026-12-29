@@ -5,6 +5,10 @@ const layer = Object.assign(document.createElement("div"), { id: "motion-ghosts"
 const FLIGHT = { duration: 520, fill: "both" };
 const LANDED = 26; // px, the width of a cover when it gets there
 
+function putAt(element, rect) {
+  for (const side of ["left", "top", "width", "height"]) element.style[side] = `${rect[side]}px`;
+}
+
 /**
  * Covers that were just taken travel to `target`, in turn; `taken` has pairs of a cover and its place. They are copies:
  * the covers stay where they are.
@@ -15,7 +19,7 @@ export function sendTo(target, taken) {
   const to = target.getBoundingClientRect();
   taken.forEach(([cover, from], i) => {
     const copy = cover.cloneNode(true);
-    for (const side of ["left", "top", "width", "height"]) copy.style[side] = `${from[side]}px`;
+    putAt(copy, from);
     copy.style.transformOrigin = "0 0";
     layer.append(copy);
     const delay = Math.min(i * 45, 360);
@@ -33,9 +37,7 @@ export function sendTo(target, taken) {
 export function fadeAway(element, rect) {
   if (!layer.isConnected) document.body.append(layer);
   for (const named of [element, ...element.querySelectorAll("[id]")]) named.removeAttribute("id");
-  if (rect) {
-    for (const side of ["left", "top", "width", "height"]) element.style[side] = `${rect[side]}px`;
-  }
+  if (rect) putAt(element, rect);
   layer.append(element);
   const frames = isCalm() || !rect ? { opacity: [1, 0] } : { opacity: [1, 0], transform: ["none", "scale(0.96)"] };
   element.animate(frames, { duration: 150, easing: EASE_OUT, fill: "forwards" }).onfinish = () => element.remove();
