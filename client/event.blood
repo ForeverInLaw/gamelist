@@ -45,6 +45,12 @@ pub enum Event {
     SearchAnswered { request: str, status: u32, body: str = "" }
     /// Add one of the games found; `id` is the one in the catalog.
     AddFoundGame { id: str }
+    /// Add one of the games offered to begin with.
+    AddStarter { id: str }
+    /// Put a game that waits to be played on the stage, by chance.
+    PickGame
+    /// Take a game one status further.
+    Advance { id: str }
     /// Go to the search field.
     StartSearch
     /// Put the results away.

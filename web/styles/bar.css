@@ -6,7 +6,7 @@
 h1 { font: 800 1.125rem/var(--touch) var(--font-name); font-stretch: 130%; }
 
 #navigation ul { column-gap: 22px; display: flex; flex-wrap: wrap; }
-#navigation button { color: var(--text-dim); min-height: var(--touch); white-space: nowrap; }
+#navigation button { color: var(--text-dim); min-height: var(--touch); text-shadow: var(--shadow-text); white-space: nowrap; }
 #navigation [aria-pressed=true] { color: var(--lamp); }
 [data-number] { display: inline-block; font-size: 0.8125em; font-variant-numeric: tabular-nums; }
 @media (hover: hover) { #navigation button:hover { color: var(--text); } }

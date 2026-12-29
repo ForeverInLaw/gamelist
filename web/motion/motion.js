@@ -1,10 +1,11 @@
 // Everything that moves or shines. It watches the page and knows nothing of games, orders or filters: what it
-// needs is in the DOM, as `[data-wall] > li`, `[data-known]`, `[data-target]`, `[data-cover]`, `[data-lamp]`,
-// `dialog[data-from]`, `[data-title]`, `[data-number]`, `[data-swap]`, `[data-busy]` and `#toast`. What it adds itself is in attributes that start with `data-motion` and in `style`.
+// needs is in the DOM, as `[data-wall] > li`, `[data-art]`, `[data-poster]`, `[data-known]`, `[data-target]`, `[data-cover]`,
+// `dialog[data-from]`, `[data-title]`, `[data-spin]`, `[data-number]`, `[data-swap]`, `[data-busy]`, `#stage` and `#toast`. What it adds itself is in attributes that start with `data-motion` and in `style`.
 import { EASE_OUT } from "./calm.js";
 import { Card } from "./card.js";
-import { Light } from "./light.js";
 import { changeNumber, numberIn } from "./number.js";
+import { Projector } from "./projector.js";
+import { Stage } from "./stage.js";
 import { Wall } from "./wall.js";
 
 export { EASE_OUT, isCalm } from "./calm.js";
@@ -14,16 +15,17 @@ const QUIET_AFTER = 3200; // ms that a message stays if there is nothing to do a
 export class Motion {
   constructor(root) {
     this.root = root;
-    this.wall = new Wall(root);
-    this.light = new Light((dt) => this.wall.lampsAt(dt));
-    this.wall.light = this.light;
-    this.card = new Card(root, this.light);
+    this.projector = new Projector();
+    this.stage = new Stage(root, this.projector);
+    this.wall = new Wall(root, (tile) => this.stage.point(tile));
+    this.card = new Card(root);
     this.numbers = new Map();
     this.texts = new WeakMap();
     this.measureScrollbar();
     addEventListener("resize", () => {
       this.measureScrollbar();
-      this.light.resize();
+      this.projector.resize();
+      this.stage.resize();
       this.card.resize();
     });
     // A dialog scrolls too, and its scrolling does not bubble.
@@ -39,6 +41,9 @@ export class Motion {
 
   /** Whether an attribute is none of the client's business when the page is updated. */
   owns(name) { return name === "style" || name.startsWith("data-motion"); }
+
+  /** Whether `element` already says what `next` does, in lines that were set here. */
+  holds(element, next) { return Boolean(element.matches?.("[data-title]")) && element.textContent === next.textContent; }
 
   /**
    * Runs `change`, which updates the page, opens dialogs and moves the focus, and then plays the way from
@@ -62,14 +67,11 @@ export class Motion {
     }
   }
 
-  /** Call it for tiles that came to the page outside of `follow`. */
-  watch(tiles) { this.wall.watch(tiles); }
-
   after() {
-    // What is read from the page comes before what is written to it.
-    this.scrolled();
     const landing = this.card.after((id) => this.wall.placeOf(id));
     this.wall.after({ covered: Boolean(this.card.dialog), landing });
+    this.stage.after(this.card.dialog);
+    this.scrolled();
     for (const number of this.root.querySelectorAll("[data-number]")) {
       const now = numberIn(number);
       if (this.numbers.has(number.id)) changeNumber(number, this.numbers.get(number.id));
@@ -93,7 +95,7 @@ export class Motion {
     document.getElementById("bar")?.toggleAttribute("data-motion-stuck", scrollY > 8);
     const found = document.getElementById("found");
     found?.toggleAttribute("data-motion-stuck", found.scrollTop > 8);
-    this.light.wake();
+    this.stage.scrolled();
   }
 
   /** A new message comes up from below. One that asks nothing leaves by itself, for the eye only. */

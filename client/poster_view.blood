@@ -2,7 +2,7 @@
 namespace client
 
 /// How wide these are, in the terms of the page.
-priv const POSTER_WIDTH: str = "(max-width: 47.99em) 32vw, 11rem"
+priv const POSTER_WIDTH: str = "(max-width: 47.99em) 45vw, 13rem"
 
 /// Where the visitor has a game already.
 @derive(Eq, Show)
@@ -25,7 +25,7 @@ pub fn poster(id: str, game: Game, remark: str, action: html.Html, held: Held, f
             """
     }
     html"""
-        <li id="$id" $state>
+        <li id="$id" $state ${picture(game, failed_covers)}>
             <div data-cover>${cover(game, failed_covers, .Small { width: POSTER_WIDTH, largest: 528 })}</div>
             <h3>${game.name}</h3>
             ${details(game)}

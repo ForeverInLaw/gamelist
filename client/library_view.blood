@@ -4,12 +4,9 @@ namespace client
 /// `ways_in` is what else can fill an empty list.
 pub fn library_section(library: Library, filter: Filter, playlist: Option<Listed>, ways_in: html.Html, failed_covers: Vec<str>) -> html.Html {
     if library.entries.is_empty() {
-        let (text, hint) = if playlist is .None { (EMPTY_LIBRARY, "$EMPTY_LIBRARY_HINT $KEPT_HERE") } else { (EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT.clone()) }
-        return empty(text, hint, html"""
-            <div>
-                <form data-event="startSearch"><button class="main-button">$SEARCH_HINT</button></form>
-                $ways_in
-            </div>
+        if playlist is .None { return opening(ways_in) }
+        return empty(EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT, html"""
+            <div><form data-event="startSearch"><button class="main-button">$SEARCH_HINT</button></form></div>
             """)
     }
     let entries = library.shown(filter)
@@ -41,7 +38,7 @@ pub fn failed(text: str, hint: str, actions: html.Html) -> html.Html { slab(aler
 
 priv fn slab(lead: html.Html, hint: str, actions: html.Html) -> html.Html {
     html"""
-        <div class="empty" data-lamp>$lead<p>$hint</p>$actions</div>
+        <div class="empty">$lead<p>$hint</p>$actions</div>
         """
 }
 
@@ -67,45 +64,16 @@ priv fn Density.key(density: Density) -> str {
     }
 }
 
-/// How large a game stands among the others: what is being played first, then the favourites.
-@derive(Copy, Eq, Show)
-priv enum Size {
-    Small
-    Medium
-    Large
-}
-
-priv fn size(entry: Entry) -> Size {
-    if entry.status == .Playing { return .Large }
-    if (entry.rating ?? 0) >= FAVOURITE { Size.Medium } else { Size.Small }
-}
-
-priv fn Size.key(size: Size) -> str {
-    match size {
-        .Small => "small"
-        .Medium => "medium"
-        .Large => "large"
-    }
-}
-
-/// About how wide web/styles/wall.css makes a cover, so that the browser fetches an image that is sharp there and no
-/// larger: `--unit` for a narrow and a wide page, times the size, with room to grow.
-priv fn cover_width(density: Density, size: Size) -> str {
+/// About how wide web/styles/wall.css makes a cover, so that the browser fetches an image that is sharp there and no larger.
+priv fn cover_width(density: Density) -> str {
     let (narrow, wide): (u64, u64) = match density {
-        .Few => (38, 23)
-        .Some => (26, 11)
-        .Many => (26, 8)
-        .Crowd => (21, 7)
+        .Few => (46, 17)
+        .Some => (31, 14)
+        .Many => (31, 11)
+        .Crowd => (23, 8)
     }
-    let tenths: u64 = match size {
-        .Small => 12
-        .Medium => 17
-        .Large => 23
-    }
-    "(max-width: 47.99em) ${std.num.min(narrow * tenths / 10, 95)}vw, ${wide * tenths / 10}vw"
+    "(max-width: 47.99em) ${narrow}vw, ${wide}vw"
 }
-
-priv const FAVOURITE: u8 = 9
 
 /// The id of the element that shows an entry.
 pub fn tile_id(entry_id: str) -> str { "entry-$entry_id" }
@@ -118,11 +86,10 @@ pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
 
 priv fn tile(entry: Entry, playlist: Option<Listed>, failed_covers: Vec<str>, manual: bool, density: Density) -> html.Html {
     let name = entry.game.name
-    let size = size(entry)
-    let largest: u32 = if density == .Few || density == .Some { 1081 } else { 528 }
-    let place = CoverPlace.Small { width: cover_width(density, size), largest }
+    let largest: u32 = if density == .Few || density == .Some { 811 } else { 528 }
+    let place = CoverPlace.Small { width: cover_width(density), largest }
     html"""
-        <li id="${tile_id(entry.id)}" data-id="${entry.id}" data-status="${entry.status.key()}" data-size="${size.key()}">
+        <li id="${tile_id(entry.id)}" data-id="${entry.id}" data-status="${entry.status.key()}" ${picture(entry.game, failed_covers)}>
             <div data-cover>
                 <button id="${cover_button(entry.id)}" form="$OPEN_CARD" name="id" value="${entry.id}" aria-haspopup="dialog"
                     aria-label="${open_label(name)}">${cover(entry.game, failed_covers, place)}</button>

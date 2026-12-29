@@ -1,8 +1,8 @@
 /// The search as the browser drives it: what was typed goes in, the answers of the server come back later.
 namespace client
 
-const DOOM: str = r#"{"id":7351,"name":"Doom","year":2016,"platforms":["PS4","PC"],"genres":["Shooter"],"cover":"https://img.example/doom.jpg"}"#
-const DOOM_1993: str = r#"{"id":673,"name":"Doom","year":1993,"platforms":["DOS"],"genres":["Shooter"],"cover":null}"#
+const DOOM: str = r#"{"id":7351,"name":"Doom","year":2016,"platforms":["PS4","PC"],"genres":["Shooter"],"cover":"https://img.example/doom.jpg","art":"https://images.igdb.com/igdb/image/upload/t_1080p/doom.jpg"}"#
+const DOOM_1993: str = r#"{"id":673,"name":"Doom","year":1993,"platforms":["DOS"],"genres":["Shooter"],"cover":null,"art":null}"#
 
 /// `request` becomes the id of the question.
 fn look_for(mut app: App, text: str, request: str = "q1") -> Reply {

@@ -45,12 +45,17 @@ priv fn read_entry(entry: Entry) -> Entry fails { Unreadable } {
     let cover: Option<str> = .None
     if known.cover is .Some(link) { cover = web_url(link) }
     if cover is .Some(link) && clip(link, COVER_LIMIT) != link { cover = .None }
+    // Nothing but the catalog has these.
+    let art: Option<str> = .None
+    if known.art is .Some(link) {
+        if link.is_empty() || link.starts_with(CATALOG_IMAGES) && clip(link, COVER_LIMIT) == link { art = .Some(link.clone()) }
+    }
     let rating = entry.rating
     if rating is .Some(value) && (value < 1 || value > TOP_RATING) { rating = .None }
     Entry {
         id
         game: Game {
-            id: known.id, name, year: known.year, platforms: read_facts(known.platforms), genres: read_facts(known.genres), cover,
+            id: known.id, name, year: known.year, platforms: read_facts(known.platforms), genres: read_facts(known.genres), cover, art,
         }
         added_at: entry.added_at, status: entry.status, rating, note: clip_note(entry.note),
     }

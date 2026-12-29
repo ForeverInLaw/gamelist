@@ -9,7 +9,7 @@ priv const CARD_NAME: str = "card-name"
 /// article must cover all of it, because a press on the dialog itself is taken for a press outside.
 pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
     html"""
-        <dialog id="$CARD" data-event="closeCard" data-from="${tile_id(entry.id)}" aria-labelledby="$CARD_NAME">
+        <dialog id="$CARD" data-event="closeCard" data-from="${tile_id(entry.id)}" aria-labelledby="$CARD_NAME" ${picture(entry.game, failed_covers)}>
             <article class="card">
                 <div class="card-cover" data-cover>${cover(entry.game, failed_covers, .Card)}</div>
                 <form class="card-close" method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>

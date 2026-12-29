@@ -1,7 +1,9 @@
 /* A list someone shared, in place of the visitor's own. */
 #shared { display: grid; gap: var(--space-4); padding: 0 var(--gutter) var(--space-6); position: relative; z-index: var(--layer-lit); }
-#shared header { align-items: end; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
-#shared header p { color: var(--text-dim); flex: 1 0 100%; margin-bottom: calc(var(--space-2) * -1); }
-#shared h2 { flex: 1 1 0; font: 700 var(--size-name)/1 var(--font-name); min-width: min(100%, 12rem); overflow-wrap: anywhere; text-wrap: balance; }
+/* Its name is set like that of a game on the stage. */
+#shared-head { align-items: start; display: flex; flex-direction: column; gap: var(--space-3); justify-content: flex-end; min-height: 52svh; }
+#shared-head p { color: var(--lamp); font-weight: 600; text-shadow: var(--shadow-text); }
+#shared-head h2 { --title: min(24svh, 20rem); color: var(--ink); font: 750 clamp(2.5rem, 7vw, 7rem)/0.86 var(--font-name); max-height: var(--title); max-width: min(100%, max(46rem, 50vw)); overflow-wrap: anywhere; text-wrap: balance; width: 100%; }
+#shared-head .main-button { min-height: 48px; padding: 0 var(--space-4); }
 #shared > p:empty { display: none; }
 #shared > [role=alert] { font-weight: 600; }

@@ -65,6 +65,12 @@ pub fn Library.set_status(mut library: Library, id: str, status: Status) {
     library.entries[at].status = status
 }
 
+/// Does nothing when there is no such game, or it has a picture.
+pub fn Library.set_art(mut library: Library, id: str, art: str) {
+    let .Some(at) = library.index_of(id) else { return }
+    if library.entries[at].game.art is .None { library.entries[at].game.art = .Some(art.clone()) }
+}
+
 /// All it takes to bring a game back.
 @derive(Eq, Show)
 pub struct Removed {

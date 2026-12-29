@@ -200,6 +200,9 @@ test.describe("with a second tab", () => {
     await start(one, "Hades", "Celeste");
     await two.goto("/");
     await cover(one, "Celeste").click();
+    // With the timers stopped the note is typed but not sent. One sent after the removal would bring the game back.
+    await one.clock.install();
+    await one.clock.pauseAt(Date.now() + 1000);
     await note(one).pressSequentially("half-ty");
     await two.getByRole("button", { name: "Remove Celeste" }).click();
     await expect(card(one, "Celeste")).toHaveCount(0);

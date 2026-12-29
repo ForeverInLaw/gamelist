@@ -1,11 +1,15 @@
 // Sets a name like the title of a film: broken into lines for size, each line opened along the width axis
 // of the font until it reaches both edges.
+import { EASE_OUT, isCalm } from "./calm.js";
+
 const STOPS = [50, 75, 100, 125, 150]; // percent, the ends are those of the font
 const LEADING = 0.86;
 const MOST_LINES = 3;
 
 const probe = Object.assign(document.createElement("div"), { className: "motion-probe", ariaHidden: "true" });
 const measured = new Map();
+/** What each heading was last set for, and its lines. */
+const settled = new WeakMap();
 
 /** The width of each word for a font of one pixel, at every stop. New words are measured in one go. */
 function measure(words) {
@@ -89,8 +93,29 @@ function balance({ size, widths }, width, height) {
   return sizes;
 }
 
-/** Fits the text of `heading` into a box and returns its lines as `{ element, stretch }`. */
-export function setTitle(heading, width, height) {
+/**
+ * Fits the text of `heading` into its box, which is as wide as the element and `max-height` high, and returns its lines as
+ * `{ element, stretch }`. A heading that fits already keeps them, so that nothing cuts their movement short.
+ */
+export function setTitle(heading) {
+  const { paddingLeft, paddingRight, maxHeight } = getComputedStyle(heading);
+  const box = [heading.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight), Number.parseFloat(maxHeight)];
+  const before = settled.get(heading);
+  if (before?.box.join() === box.join() && before.lines.every(({ element }) => element.isConnected)) return before.lines;
+  const lines = setLines(heading, ...box);
+  settled.set(heading, { box, lines });
+  return lines;
+}
+
+/** Opens lines that were just set to their width, like the picture behind them. */
+export function openTitle(lines) {
+  for (const { element, stretch } of lines) {
+    if (isCalm()) element.animate({ opacity: [0, 1] }, { duration: 250, easing: EASE_OUT });
+    else element.animate({ fontStretch: ["50%", stretch], opacity: [0, 1, 1] }, { duration: 520, easing: EASE_OUT });
+  }
+}
+
+function setLines(heading, width, height) {
   const words = heading.textContent.trim().split(/\s+/);
   measure([...words, "n", "n n"]);
   const best = choose(words, width, height);

@@ -1,0 +1,82 @@
+/// The stage: one game over the wall, with what one does most often. The browser puts the picture behind it, and shows
+/// any other game there for as long as its cover is pointed at.
+namespace client
+
+const STAGE_OPEN: str = "stage-open"
+
+pub fn stage(app: App, list: Library) -> html.Html {
+    let .Some(entry) = app.staged(list) else { return html.Html.empty() }
+    let is_picked = app.picked == .Some(entry.id.clone())
+    html"""
+        <section id="stage" aria-label="${stage_label(entry.status, is_picked)}" ${picture(entry.game, app.failed_covers)}>
+            <p id="stage-name" data-title>${entry.game.name}</p>
+            <div id="stage-facts"><p>${stage_label(entry.status, is_picked)}</p>${details(entry.game)}</div>
+            <div id="stage-actions" data-single>
+                ${advance_form(entry)}
+                <button id="$STAGE_OPEN" form="$OPEN_CARD" name="id" value="${entry.id}" aria-haspopup="dialog">$DETAILS</button>
+                ${pick_form(waiting_games(list), entry)}
+            </div>
+        </section>
+        """
+}
+
+priv fn advance_form(entry: Entry) -> html.Html {
+    let .Some(next) = next_status(entry.status) else { return html.Html.empty() }
+    html"""
+        <form data-event="advance"><button id="stage-advance" class="main-button" name="id" value="${entry.id}">${advance_name(next)}</button></form>
+        """
+}
+
+/// Only where there is a choice.
+priv fn pick_form(waiting: Vec<Entry>, staged: Entry) -> html.Html {
+    let others = [entry.id.clone() for entry in waiting if entry.id != staged.id]
+    if others.is_empty() { return html.Html.empty() }
+    html"""
+        <form data-event="pickGame"><button id="pick-game" data-spin>$PICK_FOR_ME</button></form>
+        """
+}
+
+/// What the browser projects behind the page for a game. Only the catalog's pictures: another site would learn of the visit.
+pub fn picture(game: Game, failed_covers: Vec<str>) -> html.Attrs {
+    let attrs = html.Attrs.new()
+    if game.art is .Some(link) {
+        if link.starts_with(CATALOG_IMAGES) && !failed_covers.contains(link) { attrs = attrs.set("data-art", link) }
+    }
+    let link = game.cover ?? return attrs
+    let image = link.strip_prefix(CATALOG_COVER) ?? return attrs
+    if failed_covers.contains(link) { attrs } else { attrs.set("data-poster", "${CATALOG_IMAGES}t_720p_2x/$image") }
+}
+
+/// In place of the stage while there is no game: what the site is for, and where to begin.
+pub fn opening(ways_in: html.Html) -> html.Html {
+    html"""
+        <section id="stage" class="opening" aria-labelledby="stage-name">
+            <p id="stage-name" data-title>$OPENING</p>
+            <div id="stage-facts"><p>$OPENING_HINT $KEPT_HERE</p></div>
+            <div id="stage-actions">
+                <form data-event="startSearch"><button class="main-button">$SEARCH_HINT</button></form>
+                $ways_in
+            </div>
+        </section>
+        """
+}
+
+/// Games to begin with, as long as the visitor has only a few.
+pub fn starters(games: Vec<Game>, library: Library, failed_covers: Vec<str>) -> html.Html {
+    if games.is_empty() || library.entries.len() > FEW_GAMES { return html.Html.empty() }
+    let items = [starter(game, if library.knows(game) { Held.Here { place: IN_LIBRARY } } else { Held.Nowhere }, failed_covers) for game in games]
+    html"""
+        <section id="starters" aria-labelledby="starters-name">
+            <h2 id="starters-name">$STARTERS_NAME</h2>
+            <ul class="posters" data-wall aria-labelledby="starters-name">$items</ul>
+        </section>
+        """
+}
+
+priv fn starter(game: Game, held: Held, failed_covers: Vec<str>) -> html.Html {
+    let .Some(id) = game.id else { return html.Html.empty() }
+    let action = html"""
+        <form data-event="addStarter">${add_button("add-starter-$id", "id", "$id", game, held)}</form>
+        """
+    poster("starter-$id", game, "", action, held, failed_covers)
+}

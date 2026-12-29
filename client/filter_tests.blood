@@ -69,7 +69,7 @@ test "a status without games says so, and an empty library still invites to add 
     }
     let _ = set_status(mut app, "a1", "playing")?
     assert filter_by(mut app, "want_to_play")?.html.contains("Nothing is waiting to be played.")
-    assert send(mut app, .RemoveGame { id: "a1" }).html.contains("Your library is empty")
+    assert send(mut app, .RemoveGame { id: "a1" }).html.contains(OPENING)
 }
 
 test "a game that leaves the filter passes the focus to the next one, or to the filter when none is left" {

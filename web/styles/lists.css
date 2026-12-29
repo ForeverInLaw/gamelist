@@ -2,13 +2,13 @@
 #list-head { align-items: center; column-gap: var(--space-2); display: flex; min-height: 3.5rem; padding: 0 var(--gutter) var(--space-3); position: relative; z-index: var(--layer-lit); }
 #list-head h2 { min-width: 0; }
 #lists-toggle { display: block; font: 700 var(--size-name)/1 var(--font-name); min-height: var(--touch); overflow-wrap: anywhere; text-align: start; text-wrap: balance; }
-#sort-toggle { color: var(--text-dim); flex: none; font-size: var(--size-small); margin-inline-start: auto; min-height: var(--touch); padding-inline-end: 2px; }
+#sort-toggle { color: var(--text); text-shadow: var(--shadow-text); flex: none; font-size: var(--size-small); margin-inline-start: auto; min-height: var(--touch); padding-inline-end: 2px; }
 /* It opens something. */
 .opener::after { flex: none; border: solid; border-width: 0 1.75px 1.75px 0; content: ""; display: inline-block; height: 0.42em; margin-inline-start: 0.5em; rotate: 45deg; translate: 0 -0.24em; width: 0.42em; }
 #lists-toggle::after { border-width: 0 2.5px 2.5px 0; height: 0.28em; margin-inline-start: 0.35em; width: 0.28em; }
 #list-more { background: radial-gradient(circle, currentColor 2px, transparent 2.6px) center / 8px 8px no-repeat, radial-gradient(circle, currentColor 2px, transparent 2.6px) calc(50% - 8px) center / 8px 8px no-repeat, radial-gradient(circle, currentColor 2px, transparent 2.6px) calc(50% + 8px) center / 8px 8px no-repeat; border-radius: var(--radius); color: var(--text-dim); flex: none; font-size: 0; height: var(--touch); width: var(--touch); }
 #list-head button[aria-expanded=true] { color: var(--text); }
-@media (hover: hover) { #sort-toggle:hover, #list-more:hover { color: var(--text); } }
+@media (hover: hover) { #list-more:hover { color: var(--text); } }
 
 #sort-menu { position-area: block-end span-inline-start; }
 

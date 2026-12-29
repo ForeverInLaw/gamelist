@@ -40,7 +40,7 @@ export class Page {
         },
         // Most of the page stays the same. Skipping those parts whole keeps a large library quick.
         beforeNodeMorphed: (element, next) => {
-          if (element.isEqualNode(next)) return false;
+          if (element.isEqualNode(next) || this.#motion.holds(element, next)) return false;
           if (!element.matches?.("[data-wall]")) return true;
           exchangeTiles(element, next);
           return !element.isEqualNode(next);
@@ -71,7 +71,6 @@ export class Page {
       const part = tiles.slice(added, added + FIRST_SCREEN + added);
       added += part.length;
       document.getElementById("library").append(...part);
-      this.#motion.watch(part);
       if (added < tiles.length) this.#late = requestAnimationFrame(more);
     };
     // A frame is painted before the first of them.

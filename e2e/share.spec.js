@@ -44,6 +44,8 @@ test("a copied link opens the list in another browser, where its games can be ta
   const asked = await stubGames(friend, [doom, hades]);
   await friend.goto("/");
   await addByHand(friend, "Celeste");
+  // The first page asks for well-known games, which has nothing to do with the list.
+  asked.length = 0;
   await friend.goto(link);
 
   // The list came with the address and went no further: the server was asked for the ids and for nothing else.

@@ -12,6 +12,8 @@ pub struct Game {
     pub genres: Vec<str>
     /// The address of the image.
     pub cover: Option<str>
+    /// The address of a wide picture from the game or about it, without its name on it if there is such a one.
+    pub art: Option<str>
 }
 
 @derive(Copy, Eq, Show)

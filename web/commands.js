@@ -58,10 +58,18 @@ function focus(element) {
   const target = popover?.checkVisibility() === false ? document.querySelector(`[popovertarget="${popover.id}"]`) : element;
   // Its own menu has served, then.
   target?.popoverTargetElement?.togglePopover(false);
-  target?.focus();
-  if (target?.readOnly) target.select();
+  if (!target) return;
+  // The page must not jump for something that one sees already.
+  const isInSight = isMostlyInSight(target);
+  target.focus({ preventScroll: isInSight });
+  if (target.readOnly) target.select();
   // An element that has the focus already may have moved out of sight with it.
-  target?.scrollIntoView({ block: "nearest" });
+  if (!isInSight) target.scrollIntoView({ block: "nearest" });
+}
+
+function isMostlyInSight(element) {
+  const { top, bottom, height } = element.getBoundingClientRect();
+  return Math.min(bottom, innerHeight) - Math.max(top, 0) > height / 2;
 }
 
 /** Resolves to false when the browser refuses, or offers no clipboard because the page came over plain HTTP. */

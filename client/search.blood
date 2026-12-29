@@ -94,6 +94,12 @@ fn read_answer(status: u32, body: str) -> Vec<Game> fails { NoAnswer } {
 /// `id` is the one in the catalog.
 fn App.add_found(mut app: App, id: str, context: Context) -> Vec<Command> {
     let .Found { games } = app.search.outcome.clone() else { return [] }
+    app.add_one_of(games, id, context)
+}
+
+fn App.add_starter(mut app: App, id: str, context: Context) -> Vec<Command> { app.add_one_of(app.starters.clone(), id, context) }
+
+priv fn App.add_one_of(mut app: App, games: Vec<Game>, id: str, context: Context) -> Vec<Command> {
     for game in games {
         if game.id is .Some(known) && "$known" == id { return app.add_game(game.clone(), context) }
     }

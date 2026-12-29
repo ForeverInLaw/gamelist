@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atRest } from "./at-rest.js";
+import { atRest, wallAtTop } from "./at-rest.js";
 import { addByHand } from "./by-hand.js";
 import { stubSearch } from "./catalog.js";
 import { choose, createPlaylist, lists, listNamed, newName, openList, openLists, sortBy, sortedBy } from "./lists.js";
@@ -112,6 +112,7 @@ test("each list has a sort and an order of its own, and a drag in a playlist lea
   await createPlaylist(page, "Co-op");
   await addByHand(page, "One", "Two", "Three");
   await sortBy(page, "Manual");
+  await wallAtTop(page);
   await atRest(page);
   const at = async (name, x) => {
     const box = await grid(page, "Co-op").getByRole("listitem").filter({ hasText: name }).boundingBox();

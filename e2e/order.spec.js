@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { atRest } from "./at-rest.js";
+import { atRest, wallAtTop } from "./at-rest.js";
 import { addByHand } from "./by-hand.js";
 import { sortBy, sortedBy } from "./lists.js";
 import { phone } from "./phone.js";
@@ -18,6 +18,7 @@ async function start(page, ...added) {
   await page.goto("/");
   await addByHand(page, ...added);
   await sortBy(page, "Manual");
+  await wallAtTop(page);
   await atRest(page);
 }
 
@@ -208,6 +209,7 @@ const wall = (page) => page.evaluate(() => {
 test("in a wall of uneven tiles a game goes to where the pointer is and settles there", async ({ page }) => {
   await start(page, "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight");
   await wall(page);
+  await wallAtTop(page);
   const order = async () => (await names(page).allTextContents()).join(" ");
   for (const [name, target] of [["Eight", "Four"], ["Two", "Six"], ["Five", "One"], ["Three", "Seven"], ["Seven", "Six"]]) {
     const before = await order();

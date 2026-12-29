@@ -77,7 +77,7 @@ test("damaged data gives way to an empty list, is downloaded first, and can be p
   await page.reload();
   const file = await downloadBy(page, () => button(page, "Start with an empty list").click());
   expect(await readFile(await file.path(), "utf8")).toBe(damaged);
-  await expect(page.getByText("Your library is empty")).toBeVisible();
+  await expect(page.getByText("What will you play next?")).toBeVisible();
   await button(page, "Undo").click();
   await expect(page.getByRole("alert")).toContainText("could not be read");
   expect(await saved(page)).toBe(damaged);

@@ -48,5 +48,5 @@ priv fn sources(url: str, place: CoverPlace) -> html.Attrs {
     attrs.set("crossorigin", "anonymous").srcset(set).set("sizes", shown)
 }
 
-priv const CATALOG_IMAGES: str = "https://images.igdb.com/igdb/image/upload/"
-priv const CATALOG_COVER: str = "https://images.igdb.com/igdb/image/upload/t_cover_big/"
+const CATALOG_IMAGES: str = "https://images.igdb.com/igdb/image/upload/"
+const CATALOG_COVER: str = "https://images.igdb.com/igdb/image/upload/t_cover_big/"

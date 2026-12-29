@@ -68,7 +68,7 @@ test "a found game arrives with what the library keeps about it" {
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(HADES))
         let reply = look_for("hades")?
         assert reply.status == 200
-        assert reply.body_text()? == r#"[{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"}]"#
+        assert reply.body_text()? == r#"[{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg","art":null}]"#
     }
 }
 
@@ -173,7 +173,7 @@ test "a game with nothing known but its name is still found" {
         http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(r#"{"id":428256,"game_type":0,"name":"Origin Wars: Arena"}"#))
         assert look_for("arena")?.json<Vec<Game>>()? == [
-            Game { id: 428256, name: "Origin Wars: Arena", year: .None, platforms: [], genres: [], cover: .None },
+            Game { id: 428256, name: "Origin Wars: Arena", year: .None, platforms: [], genres: [], cover: .None, art: .None },
         ]
     }
 }
@@ -187,8 +187,8 @@ test "odd values from the catalog are dropped, the game stays" {
         ], ",")
         http.ClientStubCtrl.on_post(IGDB, 200, igdb(rows))
         assert look_for("tennis")?.json<Vec<Game>>()? == [
-            Game { id: 1, name: "Tennis for Two", year: .Some(1958), platforms: ["Analogue electronics"], genres: [], cover: .None },
-            Game { id: 2, name: "Tennis X", year: .None, platforms: [], genres: [], cover: .None },
+            Game { id: 1, name: "Tennis for Two", year: .Some(1958), platforms: ["Analogue electronics"], genres: [], cover: .None, art: .None },
+            Game { id: 2, name: "Tennis X", year: .None, platforms: [], genres: [], cover: .None, art: .None },
         ]
     }
 }
