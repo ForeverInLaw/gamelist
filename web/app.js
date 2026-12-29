@@ -45,10 +45,32 @@ function render(html) {
         return !(change === "remove" && (name === "value" || name === "open"));
       },
       // Most of the page stays the same. Skipping those parts whole keeps a large library quick.
-      beforeNodeMorphed: (element, next) => !element.isEqualNode(next),
+      beforeNodeMorphed: (element, next) => {
+        if (element.isEqualNode(next)) return false;
+        if (element.id !== "library") return true;
+        exchangeTiles(element, next);
+        return !element.isEqualNode(next);
+      },
     },
   });
   dragIn(root.querySelector("[data-drop]"), release);
+}
+
+/**
+ * Takes out the tiles that `next` lacks and puts in those that only it has. Idiomorph would look for each new tile
+ * among all old ones and import it, which takes many seconds when a backup exchanges thousands: `importNode` needs
+ * 2 ms for a tile in Chromium, `cloneNode` a hundredth of that.
+ */
+function exchangeTiles(list, next) {
+  const tiles = new Map([...list.children].map((tile) => [tile.id, tile]));
+  const wanted = new Set([...next.children].map((tile) => tile.id));
+  for (const [id, tile] of tiles) if (!wanted.has(id)) tile.remove();
+  let place = list.firstElementChild;
+  for (const tile of next.children) {
+    const known = tiles.get(tile.id);
+    if (known) place = known.nextElementSibling;
+    else list.insertBefore(tile.cloneNode(true), place);
+  }
 }
 
 /** A tile was let go; `drop` is the event if it is in another place now. */
