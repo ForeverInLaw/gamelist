@@ -45,7 +45,7 @@ test "undo brings back the note and the rating" {
     let _ = type_note(mut app, "a1", "co-op")
     let _ = press(mut app, "{\"type\":\"rate\",\"id\":\"a1\",\"rating\":\"9\"}")?
     let _ = send(mut app, .RemoveGame { id: "a1" })
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert tile_of(undone, "a1")?.contains(">9/10<")
     assert note_markup(open_card(mut app, "a1")?.html)? == "co-op"
 }

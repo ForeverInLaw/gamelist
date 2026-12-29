@@ -53,7 +53,7 @@ test "undo brings a game back in the other tab too" {
     let (one, two) = two_tabs()?
     let removed = send(mut one, .RemoveGame { id: "a1" })
     assert !hears(mut two, saved_document(removed)?).html.contains("entry-a1")
-    let undone = send(mut one, .UndoRemove)
+    let undone = send(mut one, .Undo)
     assert tile_of(hears(mut two, saved_document(undone)?), "a1")?.contains("Hades")
 }
 

@@ -102,10 +102,10 @@ test "a deleted playlist goes at once, its games stay, and undo brings all of it
     assert playlists(reply) == "Co-op 0"
     assert shown(reply) == "b2 b1 a2 a1"
     assert reply.html.contains("Deleted Solo")
-    assert reply.commands[1..] == [.Focus { id: "undo-remove" }]
+    assert reply.commands[1..] == [.Focus { id: "undo-button" }]
     assert playlists(show_library(mut opened(.Some(saved_document(reply)?)))?) == "Co-op 0"
 
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert playlists(undone) == "Co-op 0, [Solo 2]"
     assert shown(undone) == "b2 b1"
     assert undone.commands[1..] == [.Focus { id: "lists-toggle" }]
@@ -214,9 +214,9 @@ test "a game taken out of the open playlist stays in the library, and undo puts 
     let reply = choose(mut app, "a2", "p1", false)?
     assert shown(reply) == "a3 a1"
     assert reply.html.contains("Removed Two from Co-op")
-    assert reply.commands[1..] == [.Focus { id: "undo-remove" }]
+    assert reply.commands[1..] == [.Focus { id: "undo-button" }]
     assert shown(show_library(mut app)?) == "a3 a2 a1"
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert shown(undone) == "a3 a2 a1"
     assert playlists(undone) == "[Co-op 3]"
     assert undone.commands[1..] == [.Focus { id: "remove-a2" }]
@@ -241,7 +241,7 @@ test "a game removed from the library leaves every playlist, and undo returns it
     let reply = remove(mut app, "a2")
     assert shown(reply) == "a3 a1"
     assert playlists(reply) == "Co-op 2, [Solo 2]"
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert shown(undone) == "a2 a3 a1"
     assert playlists(undone) == "Co-op 3, [Solo 3]"
     assert shown(open_playlist(mut app, "p1")?) == "a3 a2 a1"
@@ -266,14 +266,14 @@ test "undo shows what it brought back" {
     let _ = add(mut app, "b1", "Hades")
     let _ = remove(mut app, "b1")
     let _ = open_playlist(mut app, "p1")?
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert playlists(undone) == "Co-op 4"
     assert undone.commands[1..] == [.Focus { id: "remove-b1" }]
 
     let _ = open_playlist(mut app, "p1")?
     let _ = choose(mut app, "a4", "p1", false)?
     let _ = show_library(mut app)?
-    assert playlists(send(mut app, .UndoRemove)) == "[Co-op 4]"
+    assert playlists(send(mut app, .Undo)) == "[Co-op 4]"
 }
 
 test "every playlist and the library have a sort and a manual order of their own, there at the next visit" {
@@ -341,11 +341,11 @@ test "a playlist unticked by mistake is ticked again with the game in its old pl
     let _ = choose(mut app, "a2", "p1", false)?
     let ticked = choose(mut app, "a2", "p1", true)?
     assert shown(ticked) == "a3 a2 a1"
-    assert !ticked.html.contains("undo-remove")
+    assert !ticked.html.contains("undo-button")
     let _ = sort_by(mut app, "manual")?
     assert shown(choose(mut app, "a2", "p1", false)?) == "a3 a1"
     let _ = send(mut app, .CloseCard)
-    assert shown(send(mut app, .UndoRemove)) == "a3 a2 a1"
+    assert shown(send(mut app, .Undo)) == "a3 a2 a1"
 }
 
 test "a new visit starts with the whole library" {

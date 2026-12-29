@@ -34,7 +34,7 @@ test "the page says that a backup is being loaded before the work stops it" {
         assert loaded.html.contains("Three")
         assert !loaded.html.contains("Loading the backup")
         assert send(mut app, .Painted).commands.is_empty()
-        let _ = send(mut app, .UndoRemove)
+        let _ = send(mut app, .Undo)
     }
 }
 
@@ -213,7 +213,7 @@ test "loading the same backup twice changes nothing the second time" {
             let second = load(mut app, file, how.clone())
             assert !is_saving(second)
             assert second.html.contains("Your list already has everything in this backup")
-            assert !second.html.contains("undo-remove")
+            assert !second.html.contains("undo-button")
             assert everything(mut app)? == before
         }
     }
@@ -272,12 +272,12 @@ test "undo right after a load gives back exactly the list from before, in the ot
 
         let loaded = load(mut app, file, how.clone())
         assert loaded.html.contains("Backup loaded")
-        assert loaded.commands.contains(.Focus { id: "undo-remove" })
+        assert loaded.commands.contains(.Focus { id: "undo-button" })
         assert everything(mut app)? != before
         let _ = hears(mut other, saved_document(loaded)?)
         assert everything(mut other)? == everything(mut app)?
 
-        let undone = press_at(mut app, 7, "{\"type\":\"undoRemove\"}")?
+        let undone = press_at(mut app, 7, "{\"type\":\"undo\"}")?
         assert everything(mut app)? == before
         assert undone.commands.contains(.Focus { id: "backup-file" })
         assert !is_saving(hears(mut other, saved_document(undone)?))
@@ -293,7 +293,7 @@ test "a replaced list stays replaced after another tab, which has not heard of i
     let _ = show_library(mut app)?
     // Deleting it here has a history.
     let _ = delete(mut app, "p1")
-    let _ = press_at(mut app, 2, "{\"type\":\"undoRemove\"}")?
+    let _ = press_at(mut app, 2, "{\"type\":\"undo\"}")?
     let _ = show_library(mut app)?
     let other = opened(.Some(write_document(app.replica)))
     let source = opened(.Some(write_document(app.replica)))
@@ -320,12 +320,12 @@ test "undo of a load keeps what was changed after it" {
     let other = opened(.Some(saved_document(loaded)?))
     let _ = hears(mut app, saved_document(add(mut other, "b1", "Fez"))?)
     let _ = rate(mut app, "c2", "7")?
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert shown(undone) == "b1 a2 a1 c2"
 
     let _ = load(mut app, file, .MergeBackup)
     let _ = rate(mut app, "a1", "7")?
-    let kept = send(mut app, .UndoRemove)
+    let kept = send(mut app, .Undo)
     assert shown(kept) == "b1 a2 a1 c2"
     assert tile_of(kept, "a1")?.contains("7/10")
 }
@@ -441,7 +441,7 @@ test "a backup loads in place of damaged data, which the visitor gets as a file,
     assert everything_in(saved_document(loaded)?)? == everything(mut source)?
     assert loaded.html.contains("list-head")
 
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert saved_document(undone)? == DAMAGED
     assert undone.html.contains("could not be read")
     assert !undone.html.contains("add-game")
@@ -453,7 +453,7 @@ test "damaged data gives way to an empty list only when the visitor asks for it,
     assert reply.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
     assert next_visit(saved_document(reply)?).contains("Your library is empty")
     assert reply.html.contains("Your library is empty")
-    assert saved_document(send(mut app, .UndoRemove))? == DAMAGED
+    assert saved_document(send(mut app, .Undo))? == DAMAGED
     assert is_saving(send(mut app, .StartOver))
     assert is_saving(add(mut app, "a1", "Hades"))
     assert send(mut app, .StartOver).commands.is_empty()
@@ -526,7 +526,7 @@ test "undo does not put damaged data over a list that has changed since" {
     ]
     for (change, trace) in cases {
         let app = loaded_over_damage(change.clone())
-        let undone = send(mut app, .UndoRemove)
+        let undone = send(mut app, .Undo)
         let document = saved_document(undone)?
         assert document.contains(trace)
         assert !document.contains("Four")
@@ -539,7 +539,7 @@ test "undo of a fresh start keeps the game another tab has added since" {
     let app = opened(.Some(DAMAGED))
     let other = opened(.Some(saved_document(send(mut app, .StartOver))?))
     let _ = hears(mut app, saved_document(add(mut other, "b1", "Fez"))?)
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert next_visit(saved_document(undone)?).contains("Fez")
     assert undone.html.contains("The damaged data is in the file that was downloaded")
 }
@@ -549,7 +549,7 @@ test "undo leaves saved data alone that has become unreadable since" {
         let app = opened(.Some(DAMAGED))
         let _ = send(mut app, .StartOver)
         let _ = hears(mut app, text)
-        let undone = send(mut app, .UndoRemove)
+        let undone = send(mut app, .Undo)
         assert !is_saving(undone)
         assert undone.html.contains("downloadStored")
         assert send(mut app, .DownloadStored).commands == [.Download { name: "gamelist-saved.json", text: text.clone() }]
@@ -562,7 +562,7 @@ test "undo of a load keeps a game that was put into a playlist since" {
     let _ = show_library(mut app)?
     let _ = load(mut app, file_with("${entry_named("c1", "Three")},${entry_named("c2", "Four")}"), .MergeBackup)
     let _ = choose(mut app, "c1", "p1", true)?
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert shown(undone) == "a1 c1"
     assert playlists(undone) == "Co-op 1"
 }

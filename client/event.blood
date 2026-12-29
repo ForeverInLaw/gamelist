@@ -94,8 +94,8 @@ pub enum Event {
     Rate { id: str, rating: str }
     /// The whole text, sent in the pauses of typing.
     WriteNote { id: str, note: str }
-    /// Take back the last removal, of a game or a playlist, or the loading of a backup.
-    UndoRemove
+    /// Take back what the notice on the page is about, if it offers that.
+    Undo
     /// An image could not be loaded; `url` is its `src` as the page has it.
     CoverFailed { url: str }
 }

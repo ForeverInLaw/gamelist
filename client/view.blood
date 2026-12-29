@@ -3,7 +3,7 @@ namespace client
 
 /// The element of web/index.html that holds the page.
 const PAGE: str = "app"
-const UNDO_BUTTON: str = "undo-remove"
+const UNDO_BUTTON: str = "undo-button"
 
 pub fn page(app: App) -> html.Html {
     let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
@@ -153,7 +153,7 @@ priv fn busy() -> html.Html {
 
 priv fn undo_form() -> html.Html {
     html"""
-        <form id="undo" data-event="undoRemove">
+        <form id="undo" data-event="undo">
             <button id="$UNDO_BUTTON" aria-describedby="status">$UNDO</button>
         </form>
         """

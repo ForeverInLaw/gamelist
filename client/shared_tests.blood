@@ -257,7 +257,7 @@ test "all missing games are taken over at once in the order of the list, and wha
     let (app, before) = at_friends(.Some(saved))
     assert before.html.contains("Add 2 missing games")
     let reply = send(mut app, .AddAllShared, "n1")
-    assert reply.commands.contains(.Focus { id: "undo-remove" })
+    assert reply.commands.contains(.Focus { id: "undo-button" })
     assert reply.html.contains("Added 2 games")
     assert !reply.html.contains("missing game")
     let document = saved_document(reply)?
@@ -278,7 +278,7 @@ test "taking over all games is undone in one go, on the page of the list and at 
     let saved = saved_document(add(mut own, "a2", "Portal 2"))?
     let (app, _) = at_friends(.Some(saved.clone()))
     let _ = send(mut app, .AddAllShared)
-    let undone = send(mut app, .UndoRemove)
+    let undone = send(mut app, .Undo)
     assert is_saving(undone)
     assert undone.html.contains("Add 3 missing games")
     assert undone.commands.contains(.Focus { id: "add-all-shared" })
@@ -287,7 +287,7 @@ test "taking over all games is undone in one go, on the page of the list and at 
     let (other, _) = at_friends(.Some(saved))
     let _ = send(mut other, .AddAllShared)
     let _ = at_home(mut other)
-    assert own_ids(send(mut other, .UndoRemove)) == "a2 a1"
+    assert own_ids(send(mut other, .Undo)) == "a2 a1"
 }
 
 test "undo leaves a game alone that the visitor has done something with since" {
@@ -295,7 +295,7 @@ test "undo leaves a game alone that the visitor has done something with since" {
     let _ = send(mut app, .AddAllShared)
     let _ = at_home(mut app)
     let _ = send(mut app, .Rate { id: "catalog-7351", rating: "9" })
-    assert own_ids(send(mut app, .UndoRemove)) == "catalog-7351"
+    assert own_ids(send(mut app, .Undo)) == "catalog-7351"
 }
 
 test "undo leaves a game alone that has gone into a playlist since, in this tab or in another one" {
@@ -303,13 +303,13 @@ test "undo leaves a game alone that has gone into a playlist since, in this tab 
     let _ = send(mut app, .AddAllShared)
     let _ = at_home(mut app)
     let _ = send(mut app, .CreatePlaylist { name: "Co-op", game: "catalog-7351" }, "p1")
-    assert own_ids(send(mut app, .UndoRemove)) == "catalog-7351"
+    assert own_ids(send(mut app, .Undo)) == "catalog-7351"
 
     let (one, _) = at_friends()
     let other = opened(.Some(saved_document(send(mut one, .AddAllShared))?))
     let _ = create(mut other, "p1", "Co-op")
     let _ = hears(mut one, saved_document(choose(mut other, "catalog-7351", "p1", true)?)?)
-    let _ = send(mut one, .UndoRemove)
+    let _ = send(mut one, .Undo)
     assert own_ids(at_home(mut one)) == "catalog-7351"
 }
 

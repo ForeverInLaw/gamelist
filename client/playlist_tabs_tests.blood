@@ -74,7 +74,7 @@ test "a playlist deleted in one tab stays deleted whatever the other does with i
     assert shown(show_all(mut two)?) == "b1 a3 a2 a1"
 
     // Undo brings back what the other tab did too.
-    let undone = send(mut one, .UndoRemove)
+    let undone = send(mut one, .Undo)
     assert playlists(undone) == "[Friends 4]"
     assert playlists(hears(mut two, saved_document(undone)?)) == "Friends 4"
 }
@@ -87,7 +87,7 @@ test "a deletion can be undone after a new visit elsewhere" {
     assert playlists(kept) == ""
     let settled = hears(mut visitor, saved_document(kept)?)
     assert !is_saving(settled)
-    let undone = send(mut one, .UndoRemove)
+    let undone = send(mut one, .Undo)
     assert playlists(undone) == "[Co-op 2]"
     assert playlists(hears(mut visitor, saved_document(undone)?)) == "Co-op 2"
 }
@@ -112,7 +112,7 @@ test "a game removed in one tab while the other puts it into a playlist is gone,
     let _ = remove(mut one, "a3")
     let last = saved_document(choose(mut two, "a3", "p1", true)?)?
     assert agree(mut one, mut two, last)? == "Co-op 2"
-    let undone = send(mut one, .UndoRemove)
+    let undone = send(mut one, .Undo)
     assert playlists(undone) == "Co-op 3"
     assert playlists(hears(mut two, saved_document(undone)?)) == "Co-op 3"
 }

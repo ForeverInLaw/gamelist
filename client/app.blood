@@ -149,10 +149,10 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .Rate { id, rating } => app.rate(id, rating)
         .WriteNote { id, note } => app.write_note(id, note)
         .RemoveGame { id } => app.remove_game(id)
-        .UndoRemove => {
+        .Undo => {
             // What comes back is on the list, and takes the focus there.
             let commands = app.leave_search()
-            commands.append_move(app.undo_remove(now))
+            commands.append_move(app.undo(now))
             commands
         }
         .CoverFailed { url } => {
@@ -295,36 +295,25 @@ priv fn App.remove_game(mut app: App, id: str) -> Vec<Command> {
     [.Focus { id: UNDO_BUTTON }]
 }
 
-priv fn App.undo_remove(mut app: App, now: u64) -> Vec<Command> {
+priv fn App.undo(mut app: App, now: u64) -> Vec<Command> {
     let notice = app.notice.clone()
+    // What is taken back is no longer news. Undoing may put a notice of its own here.
+    app.notice = .None
     match notice {
-        .Some(.Removed { removed }) => {
-            app.notice = .None
-            let entry = removed.entry.clone()
-            app.library.restore(removed)
-            app.reveal(entry)
-            [.Focus { id: remove_button(entry.id) }]
+        .Some(.Removed { removed }) => app.undo_removal(removed)
+        .Some(.TakenOut { out, .. }) => app.undo_take_out(out, now)
+        .Some(.SharedAdded { added, button }) => app.undo_shared(added, button)
+        .Some(.PlaylistDeleted { id, .. }) => app.undo_delete(id, now)
+        .Some(.Loaded { before }) | .Some(.StartedOver { before }) => app.undo_load(before, now)
+        _ => {
+            app.notice = notice.clone()
+            []
         }
-        .Some(.TakenOut { out, .. }) => {
-            app.notice = .None
-            app.undo_take_out(out, now)
-        }
-        .Some(.SharedAdded { added, button }) => {
-            app.notice = .None
-            app.undo_shared(added, button)
-        }
-        .Some(.PlaylistDeleted { id, .. }) => {
-            app.notice = .None
-            app.undo_delete(id, now)
-        }
-        .Some(.Loaded { before }) => {
-            app.notice = .None
-            app.undo_load(before, now)
-        }
-        .Some(.StartedOver { before }) => {
-            app.notice = .None
-            app.undo_load(before, now)
-        }
-        _ => []
     }
+}
+
+priv fn App.undo_removal(mut app: App, removed: Removed) -> Vec<Command> {
+    app.library.restore(removed.clone())
+    app.reveal(removed.entry)
+    [.Focus { id: remove_button(removed.entry.id) }]
 }

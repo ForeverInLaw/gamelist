@@ -61,8 +61,8 @@ test "a game removed from its card closes it and can be brought back as in the g
     assert card_in(open_card(mut app, "a1")?.html).contains("data-event=\"removeGame\"")
     let reply = send(mut app, .RemoveGame { id: "a1" })
     assert card_in(reply.html) == ""
-    assert reply.commands.contains(.Focus { id: "undo-remove" })
-    let undone = send(mut app, .UndoRemove)
+    assert reply.commands.contains(.Focus { id: "undo-button" })
+    let undone = send(mut app, .Undo)
     assert undone.html == before.html.replace("Added Hades", "")
 }
 

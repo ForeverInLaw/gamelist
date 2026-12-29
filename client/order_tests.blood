@@ -170,7 +170,7 @@ test "undo returns a game to its place in the manual order" {
     let app = manual_four()?
     let _ = drop_game(mut app, "a1", "after", "a4")?
     let _ = send(mut app, .RemoveGame { id: "a1" })
-    assert shown(send(mut app, .UndoRemove)) == "a4 a1 a3 a2"
+    assert shown(send(mut app, .Undo)) == "a4 a1 a3 a2"
 }
 
 /// Two tabs that show the same four games in the manual order: a4 a3 a2 a1.
@@ -218,7 +218,7 @@ test "a game removed in one tab while it is moved in another is gone, and undo b
     let _ = send(mut one, .RemoveGame { id: "a4" })
     let last = saved_document(drop_game(mut two, "a4", "after", "a1")?)?
     assert settle(mut one, mut two, last)? == "a3 a2 a1"
-    let undone = send(mut one, .UndoRemove)
+    let undone = send(mut one, .Undo)
     assert shown(undone) == "a3 a2 a1 a4"
     assert shown(hears(mut two, saved_document(undone)?)) == "a3 a2 a1 a4"
 }

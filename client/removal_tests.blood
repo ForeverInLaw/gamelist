@@ -11,7 +11,7 @@ test "a removed game goes at once, is saved as gone, and undo gets the focus" {
     assert tile_of(reply, "a2")?.contains("Celeste")
     assert reply.html.contains("Removed Hades")
     assert !saved_document(reply)?.contains("Hades")
-    assert reply.commands.contains(.Focus { id: "undo-remove" })
+    assert reply.commands.contains(.Focus { id: "undo-button" })
 }
 
 test "undo brings the game back with everything it had, in the same place" {
@@ -20,10 +20,10 @@ test "undo brings the game back with everything it had, in the same place" {
     let _ = add(mut app, "a2", "Celeste", "2018", "PC", "https://img.example/c.jpg")
     let before = add(mut app, "a3", "Portal 2")
     let _ = remove(mut app, "a2")
-    let after = send(mut app, .UndoRemove)
+    let after = send(mut app, .Undo)
     assert tile_of(after, "a2")? == tile_of(before, "a2")?
     assert next_visit(saved_document(after)?) == next_visit(saved_document(before)?)
-    assert !after.html.contains("undo-remove")
+    assert !after.html.contains("undo-button")
     assert after.commands.contains(.Focus { id: "remove-a2" })
 }
 
@@ -31,14 +31,14 @@ test "undo is still offered after a form that was refused" {
     let app = opened(.None)
     let _ = add(mut app, "a1", "Hades")
     let _ = remove(mut app, "a1")
-    assert add(mut app, "a2", "").html.contains("undo-remove")
-    assert tile_of(send(mut app, .UndoRemove), "a1")?.contains("Hades")
+    assert add(mut app, "a2", "").html.contains("undo-button")
+    assert tile_of(send(mut app, .Undo), "a1")?.contains("Hades")
 }
 
 test "undo without a removal, and removal of an unknown game, change nothing" {
     let app = opened(.None)
     let before = add(mut app, "a1", "Hades")
-    for event in [Event.UndoRemove, Event.RemoveGame { id: "nope" }] {
+    for event in [Event.Undo, Event.RemoveGame { id: "nope" }] {
         let reply = send(mut app, event.clone())
         assert reply.html == before.html
         assert reply.commands.is_empty()

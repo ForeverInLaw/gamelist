@@ -105,10 +105,10 @@ test "undo brings a game back with its status, and into view" {
     let app = library_of_four()?
     let before = filter_by(mut app, "completed")?
     let _ = send(mut app, .RemoveGame { id: "a1" })
-    assert tile_of(send(mut app, .UndoRemove), "a1")? == tile_of(before, "a1")?
+    assert tile_of(send(mut app, .Undo), "a1")? == tile_of(before, "a1")?
     let _ = send(mut app, .RemoveGame { id: "a1" })
     let _ = filter_by(mut app, "dropped")?
-    let elsewhere = send(mut app, .UndoRemove)
+    let elsewhere = send(mut app, .Undo)
     assert shown(elsewhere) == "a4 a3 a2 a1"
     assert elsewhere.commands[1..] == [.Focus { id: "remove-a1" }]
 }
