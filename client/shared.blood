@@ -159,7 +159,9 @@ priv fn App.add_from_shared(mut app: App, places: Vec<u64>, context: Context) ->
 /// Takes the added games out again, except those the visitor has done something with since.
 fn App.undo_shared(mut app: App, added: Vec<Entry>, button: str) -> Vec<Command> {
     for entry in added {
-        if app.library.get(entry.id) == .Some(entry.clone()) { let _ = app.library.remove(entry.id) }
+        // A new game is in no playlist.
+        let is_untouched = app.library.get(entry.id) == .Some(entry.clone()) && !app.library.has_joined(entry.id, Library {})
+        if is_untouched { let _ = app.library.remove(entry.id) }
     }
     [.Focus { id: if app.shared is .Some(_) { button.clone() } else { PAGE } }]
 }

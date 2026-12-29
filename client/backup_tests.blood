@@ -507,3 +507,61 @@ test "a shared list has no backup of its own, and a file chosen before it opened
     assert home.html.contains("id=\"backup-file\"")
     assert !home.html.contains("backup-offer")
 }
+
+/// The page after a backup with `c1` and `c2` was loaded over damaged data, with a change made since.
+fn loaded_over_damage(move change: Event) -> App {
+    let app = opened(.Some(DAMAGED))
+    let _ = load(mut app, file_with("${entry_named("c1", "Three")},${entry_named("c2", "Four")}"), .ReplaceWithBackup)
+    let _ = send(mut app, change)
+    app
+}
+
+test "undo does not put damaged data over a list that has changed since" {
+    let cases = [
+        (Event.Rate { id: "c1", rating: "7" }, "\"rating\":7"),
+        (Event.WriteNote { id: "c1", note: "from Ann" }, "from Ann"),
+        (Event.SortBy { sort: .Title }, "\"sort\":\"title\""),
+        (Event.CreatePlaylist { name: "Co-op", game: "c1" }, "Three"),
+    ]
+    for (change, trace) in cases {
+        let app = loaded_over_damage(change.clone())
+        let undone = send(mut app, .UndoRemove)
+        let document = saved_document(undone)?
+        assert document.contains(trace)
+        assert !document.contains("Four")
+        assert !next_visit(document).contains("could not be read")
+        assert undone.html.contains("The damaged data is in the file that was downloaded")
+    }
+}
+
+test "undo of a fresh start keeps the game another tab has added since" {
+    let app = opened(.Some(DAMAGED))
+    let other = opened(.Some(saved_document(send(mut app, .StartOver))?))
+    let _ = hears(mut app, saved_document(add(mut other, "b1", "Fez"))?)
+    let undone = send(mut app, .UndoRemove)
+    assert next_visit(saved_document(undone)?).contains("Fez")
+    assert undone.html.contains("The damaged data is in the file that was downloaded")
+}
+
+test "undo leaves saved data alone that has become unreadable since" {
+    for text in [DAMAGED, NEWER] {
+        let app = opened(.Some(DAMAGED))
+        let _ = send(mut app, .StartOver)
+        let _ = hears(mut app, text)
+        let undone = send(mut app, .UndoRemove)
+        assert !is_saving(undone)
+        assert undone.html.contains("downloadStored")
+        assert send(mut app, .DownloadStored).commands == [.Download { name: "gamelist-saved.json", text: text.clone() }]
+    }
+}
+
+test "undo of a load keeps a game that was put into a playlist since" {
+    let app = library_of(["One"])
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = show_library(mut app)?
+    let _ = load(mut app, file_with("${entry_named("c1", "Three")},${entry_named("c2", "Four")}"), .MergeBackup)
+    let _ = choose(mut app, "c1", "p1", true)?
+    let undone = send(mut app, .UndoRemove)
+    assert shown(undone) == "a1 c1"
+    assert playlists(undone) == "Co-op 1"
+}

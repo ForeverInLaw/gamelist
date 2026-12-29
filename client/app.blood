@@ -66,6 +66,8 @@ pub enum Notice {
     NothingToLoad
     /// The list on the page took the place of damaged data.
     StartedOver { before: Before }
+    /// A load was undone, but the damaged data from before it did not come back.
+    DamageLeftOut
 }
 
 pub fn App.new() -> App { App {} }

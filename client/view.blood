@@ -110,6 +110,7 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
         .Some(.Loaded { .. }) => (BACKUP_LOADED, undo_form())
         .Some(.NothingToLoad) => (NOTHING_TO_LOAD, html.Html.empty())
         .Some(.StartedOver { .. }) => (STARTED_OVER, undo_form())
+        .Some(.DamageLeftOut) => (DAMAGE_LEFT_OUT, html.Html.empty())
         _ => ("", html.Html.empty())
     }
     html"""

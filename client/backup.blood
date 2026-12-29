@@ -136,17 +136,22 @@ priv fn App.take_over(mut app: App, next: Replica) -> Vec<Command> {
     commands
 }
 
-/// Takes back what a load changed. What was changed after it, here or in another tab, stays.
+/// Takes back what a load changed. What was changed after it, here or in another tab, stays, and then so does the good
+/// document: with damaged data in its place those changes would only be on this page.
 fn App.undo_load(mut app: App, before: Before, now: u64) -> Vec<Command> {
+    let changed_since = app.library != before.became
     app.replica.become(app.library.without_load(before), now)
     app.library = app.replica.library.clone()
     let _ = app.show_library()
-    let commands: Vec<Command> = []
-    if before.blocked is .Some(blocked) {
-        app.blocked = .Some(blocked.clone())
-        commands.push(.Save { document: blocked.text.clone() })
-    } else {
-        commands = app.save()
+    let commands = app.save()
+    // What can still not be read by now, or not any more, is another document, and stays as it is.
+    if app.blocked is .None && before.blocked is .Some(blocked) {
+        if changed_since {
+            app.notice = .Some(.DamageLeftOut)
+        } else {
+            app.blocked = .Some(blocked.clone())
+            commands = [.Save { document: blocked.text.clone() }]
+        }
     }
     commands.push(.Focus { id: BACKUP_FILE })
     commands
@@ -154,6 +159,10 @@ fn App.undo_load(mut app: App, before: Before, now: u64) -> Vec<Command> {
 
 priv fn Library.without_load(list: Library, before: Before) -> Library {
     let entries = untouched(list.by_id(), before.became.by_id(), before.was.by_id())
+    // A playlist keeps only the ids of its games, so a game that has gone into one since must stay with it.
+    for entry in list.entries {
+        if !entries.contains(entry.id) && list.has_joined(entry.id, before.became) { entries.insert(entry.id.clone(), entry.clone()) }
+    }
     let was = before.was.clone()
     let result = Library {
         entries: [entry.clone() for entry in was.entries if entries.contains(entry.id)]

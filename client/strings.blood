@@ -19,6 +19,7 @@ const REPLACE_DAMAGED: str = "Whatever you choose, the saved data is downloaded 
 const START_EMPTY: str = "Start with an empty list"
 const KEEP_LIST: str = "Keep the list from this page"
 const STARTED_OVER: str = "The damaged list was replaced"
+const DAMAGE_LEFT_OUT: str = "Your later changes are kept. The damaged data is in the file that was downloaded."
 
 // The backup
 const BACKUP: str = "Backup"

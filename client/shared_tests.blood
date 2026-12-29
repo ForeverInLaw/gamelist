@@ -298,6 +298,21 @@ test "undo leaves a game alone that the visitor has done something with since" {
     assert own_ids(send(mut app, .UndoRemove)) == "catalog-7351"
 }
 
+test "undo leaves a game alone that has gone into a playlist since, in this tab or in another one" {
+    let (app, _) = at_friends()
+    let _ = send(mut app, .AddAllShared)
+    let _ = at_home(mut app)
+    let _ = send(mut app, .CreatePlaylist { name: "Co-op", game: "catalog-7351" }, "p1")
+    assert own_ids(send(mut app, .UndoRemove)) == "catalog-7351"
+
+    let (one, _) = at_friends()
+    let other = opened(.Some(saved_document(send(mut one, .AddAllShared))?))
+    let _ = create(mut other, "p1", "Co-op")
+    let _ = hears(mut one, saved_document(choose(mut other, "catalog-7351", "p1", true)?)?)
+    let _ = send(mut one, .UndoRemove)
+    assert own_ids(at_home(mut one)) == "catalog-7351"
+}
+
 test "a shared game does not end up in the playlist that was open before" {
     let app = library_of(["Celeste"])
     let _ = create(mut app, "p1", "Mine")

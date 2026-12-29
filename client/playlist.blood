@@ -171,6 +171,14 @@ pub fn Library.is_in_playlist(library: Library, id: str, playlist: str) -> bool 
     if library.playlists.get_view(playlist) is .Some(found) { found.has(id) } else { false }
 }
 
+/// Whether the game is in a playlist that it was not in `before`.
+pub fn Library.has_joined(library: Library, id: str, before: Library) -> bool {
+    for playlist in library.listed() {
+        if library.is_in_playlist(id, playlist.id) && !before.is_in_playlist(id, playlist.id) { return true }
+    }
+    false
+}
+
 pub fn Library.count_in_playlist(library: Library, playlist: str) -> u64 {
     let count: u64 = 0
     for entry in library.entries {
