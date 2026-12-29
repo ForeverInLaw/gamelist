@@ -80,17 +80,20 @@ export class Stage {
     if (!isQuick) openTitle(lines);
   }
 
-  /** Runs through other games of the wall before the one that was picked, slower and slower. */
+  /**
+   * Runs through the names of other games before the one that was picked, slower and slower. Their pictures stay out of it:
+   * a whole window that changes more than three times a second can set off a seizure.
+   */
   async spin(lines) {
     const tiles = [...document.querySelectorAll('#library > [data-status="want_to_play"]')].filter((tile) => nameOf(tile) !== this.name);
     if (tiles.length < 2) return openTitle(lines);
     this.spinning = true;
     this.projector.prepare(pictureOf(this.element));
+    this.projector.drawOut();
     let at = Math.floor(Math.random() * tiles.length);
     for (const ms of SPIN) {
       at = (at + 1 + Math.floor(Math.random() * (tiles.length - 1))) % tiles.length;
       if (!this.element?.isConnected || !tiles[at].isConnected) break;
-      this.projector.flash(tiles[at].querySelector("img"));
       this.tell(tiles[at], true);
       await new Promise((resolve) => setTimeout(resolve, ms));
     }
