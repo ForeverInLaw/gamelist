@@ -61,6 +61,7 @@ An event goes into the client; the whole page as HTML and a list of commands com
 - `web/styles/`: one file for each part of the page. `tokens.css` names every colour, size, space, duration and layer, and the others take them from there. `web/fonts/` holds the fonts with their licences.
 - `web/motion/`: everything that moves and shines. `motion.js` is its only entrance: `follow(change)` looks at the page before and after a change and animates the difference. It knows the DOM and no rules of the list.
 - `server/`: serves `web/`, sets the security headers and answers `/api/search` and `/api/games`. `catalog.blood` is the interface to a source of games and names no source; `igdb.blood` is the one in use, with its query in `igdb_query.blood`, the order of results in `ranking.blood`, the access token in `twitch.blood` and the limits of IGDB in `pace.blood`. `catalog_cache.blood` keeps the answers, `visitors.blood` limits one visitor, `listener.blood` serves a port.
+- `titles/`: how the letters of titles are compared, for the server and the client alike.
 - `e2e/`: the browser scenarios.
 
 A change to `App.library` is saved by itself. The document keeps the time of the last change to each game, removals included. A tab that sees another tab's document merges it game by game, the later change wins, and saves only if that document lacked something. Anything new in the document that is not part of an `Entry` needs its own rule in `merge`.

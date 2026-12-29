@@ -1,7 +1,10 @@
 Package {
     name: "client"
     version: "0.1.0"
-    deps: [Dep { name: "html", source: .Blood, caps: [] }]
+    deps: [
+        Dep { name: "html", source: .Blood, caps: [] }
+        Dep { name: "titles", source: .Path { path: "../titles" }, caps: [] }
+    ]
     caps: []
     ffi: Ffi { symbols: ["gl_*"] }
 }

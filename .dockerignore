@@ -2,6 +2,7 @@
 *
 !client
 !server
+!titles
 !web
 !workspace.blood
 !package.lock

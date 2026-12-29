@@ -160,24 +160,9 @@ pub fn Order.put_beside(mut order: Order, move ids: Vec<str>, id: str, side: Sid
     }
 }
 
-/// Letters that Unicode puts far from the one they are filed under.
-const FILED_UNDER: [(str, str); 13] = [
-    ("a", "àáâãäåāăą"), ("c", "çćč"), ("e", "èéêëēęě"), ("i", "ìíîïī"), ("l", "ł"), ("n", "ñńň"), ("o", "òóôõöøō"),
-    ("s", "śşš"), ("u", "ùúûüūůű"), ("y", "ýÿ"), ("z", "źżž"), ("е", "ё"), ("і", "ї"),
-]
-
-/// What a title is compared by. `std` has no collation.
+/// What a title is compared by.
 priv fn title_key(name: str) -> str {
     let key = ""
-    for c in std.text.lower(name.trim()).chars() { key.push(filed_under(std.text.from_scalar(c))) }
+    for c in std.text.lower(name.trim()).chars() { key.push(titles.without_accent(std.text.from_scalar(c))) }
     key
-}
-
-priv fn filed_under(character: str) -> str {
-    // One byte is plain ASCII.
-    if character.len() == 1 { return character.clone() }
-    for (letter, variants) in FILED_UNDER {
-        if variants.contains(character) { return letter.clone() }
-    }
-    character.clone()
 }

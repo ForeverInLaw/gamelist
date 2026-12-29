@@ -6,22 +6,9 @@ priv fn plain(text: str) -> str {
     let out = ""
     for c in text.lower().chars() {
         if c == 0x27 || c == 0x2019 || (c >= 0x300 && c <= 0x36F) { continue }
-        if is_separator(c) { out.push(" ") } else { out.push(without_accent(std.text.from_scalar(c))) }
+        if is_separator(c) { out.push(" ") } else { out.push(titles.without_accent(std.text.from_scalar(c))) }
     }
     std.text.join([word.clone() for word in out.split(" ") if !word.is_empty()], " ")
-}
-
-/// The accented letters that game titles use, and the letters people type instead.
-const ACCENTS: [(str, str); 15] = [
-    ("àáâãäåāăą", "a"), ("çćč", "c"), ("ďđð", "d"), ("èéêëēėęě", "e"), ("ìíîïīįı", "i"), ("łľ", "l"),
-    ("ñńň", "n"), ("òóôõöøōő", "o"), ("ř", "r"), ("śšş", "s"), ("ťţ", "t"), ("ùúûüūůű", "u"), ("ýÿ", "y"),
-    ("źżž", "z"), ("ё", "е"),
-]
-
-priv fn without_accent(letter: str) -> str {
-    if letter.len() == 1 { return letter.clone() }
-    for (accented, base) in ACCENTS { if accented.contains(letter) { return base.clone() } }
-    letter.clone()
 }
 
 /// How close a title is to what was typed, both `plain`. One point is worth a game known about three

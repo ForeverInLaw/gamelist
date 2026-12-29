@@ -15,6 +15,11 @@ test "games go by their title whatever its case, alphabet or accents" {
     assert shown(sort_by(mut app, "title")?) == "a8 a3 a5 a7 a1 a6 a2 a4"
 }
 
+test "a letter with an accent goes with the plain one, whatever the language" {
+    let app = library_of(["Dz", "Đorđe", "Rz", "Řím", "Tz", "Ťok"])
+    assert shown(sort_by(mut app, "title")?) == "a2 a1 a4 a3 a6 a5"
+}
+
 test "games go by their rating, those without one last, and equal ones the newest first" {
     let app = library_of(["One", "Two", "Three", "Four", "Five"])
     for (id, rating) in [("a1", "7"), ("a3", "10"), ("a5", "7")] { let _ = rate(mut app, id, rating)? }
