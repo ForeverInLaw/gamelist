@@ -6,7 +6,7 @@ const ASSET: u32 = 1
 const SEARCH: u32 = 2
 const BY_IDS: u32 = 3
 
-const CONTENT_SECURITY_POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src http: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const CONTENT_SECURITY_POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src http: https:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 /// Files come from `web_root` on the reactor thread. A route that waits for another server must be
 /// added with `.Worker {}` instead: one slow answer here holds up every visitor.
