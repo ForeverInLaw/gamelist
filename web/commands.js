@@ -52,8 +52,6 @@ function afterPaint(work) {
 }
 
 function focus(element) {
-  // A menu that the focus leaves is done with.
-  for (const menu of document.querySelectorAll(":popover-open")) if (!menu.contains(element)) menu.hidePopover();
   // What is in a closed popover cannot take the focus, but the button that opens it can.
   const popover = element?.closest("[popover]:not(:popover-open)");
   const target = popover?.checkVisibility() === false ? document.querySelector(`[popovertarget="${popover.id}"]`) : element;

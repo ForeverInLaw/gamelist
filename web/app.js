@@ -267,6 +267,13 @@ root.addEventListener("keydown", (key) => {
   choice.click();
 });
 
+// A menu that the focus has left is done with. The browser closes it only for a press outside.
+root.addEventListener("focusin", ({ target }) => {
+  for (const menu of root.querySelectorAll(":popover-open")) {
+    if (!menu.contains(target) && target.popoverTargetElement !== menu) menu.hidePopover();
+  }
+});
+
 // Escape in a part of the page marked `data-escape="name"` sends that event, unless it closes a popover or a dialog, or
 // ends the input of a character.
 root.addEventListener("keydown", (key) => {
