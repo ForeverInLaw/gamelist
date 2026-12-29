@@ -451,8 +451,8 @@ test "damaged data gives way to an empty list only when the visitor asks for it,
     let app = opened(.Some(DAMAGED))
     let reply = press(mut app, "{\"type\":\"startOver\"}")?
     assert reply.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
-    assert next_visit(saved_document(reply)?).contains("Your library is empty")
-    assert reply.html.contains("Your library is empty")
+    assert next_visit(saved_document(reply)?).contains(OPENING)
+    assert reply.html.contains(OPENING)
     assert saved_document(send(mut app, .Undo))? == DAMAGED
     assert is_saving(send(mut app, .StartOver))
     assert is_saving(add(mut app, "a1", "Hades"))
@@ -565,4 +565,16 @@ test "undo of a load keeps a game that was put into a playlist since" {
     let undone = send(mut app, .Undo)
     assert shown(undone) == "a1 c1"
     assert playlists(undone) == "Co-op 1"
+}
+
+test "a backup brings the wide picture of a game only from the catalog's own address" {
+    let picture = "https://images.igdb.com/igdb/image/upload/t_1080p/doom.jpg"
+    let there = found(DOOM)
+    let _ = press(mut there, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    let file = backup_of(mut there)?
+    assert file.contains(picture)
+    for (link, is_kept) in [(picture.clone(), true), ("https://evil.example/doom.jpg", false)] {
+        let here = opened(.None)
+        assert saved_document(load(mut here, file.replace(picture, link), .MergeBackup))?.contains(link) == is_kept
+    }
 }

@@ -16,7 +16,7 @@ test "a saved library opens again as it was" {
     let reply = send(mut next_visit, .Opened { stored: .Some(saved_document(last)?) })
     for id in ["a1", "a2"] { assert tile_of(reply, id)? == tile_of(last, id)? }
     assert reply.html.find("Celeste")? < reply.html.find("Hades")?
-    assert reply.commands.is_empty()
+    assert !is_saving(reply)
 }
 
 test "the newest game comes first" {
@@ -36,10 +36,10 @@ test "a name with markup is shown as text" {
 test "an empty library invites to add a game and says where the list is kept" {
     let app = App.new()
     let empty = send(mut app, .Opened { stored: .None })
-    assert empty.html.contains("Your library is empty")
+    assert empty.html.contains(OPENING)
     assert empty.html.contains("only in this browser")
-    assert !add(mut app, "a1", "Hades").html.contains("Your library is empty")
-    assert send(mut app, .RemoveGame { id: "a1" }).html.contains("Your library is empty")
+    assert !add(mut app, "a1", "Hades").html.contains(OPENING)
+    assert send(mut app, .RemoveGame { id: "a1" }).html.contains(OPENING)
 }
 
 test "a game can be told apart by the name of its remove button" {

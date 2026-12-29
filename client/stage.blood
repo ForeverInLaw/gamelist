@@ -1,0 +1,127 @@
+/// The stage over the wall: one game of the list on the page, shown large. And what the catalog is asked for on its own
+/// accord: wide pictures for games saved without one, and well-known games for a library with next to nothing in it.
+namespace client
+
+/// Up to this many games of their own the visitor still sees the starters.
+const FEW_GAMES: u64 = 4
+
+/// Well-known games of many kinds, by their ids in the catalog.
+const STARTERS: [u64; 12] = [119133, 113112, 26226, 11737, 14593, 72, 1942, 17000, 119171, 251833, 26472, 1877]
+
+/// The server takes no more ids at once.
+const PICTURES_AT_ONCE: u64 = 100
+
+/// What the catalog was asked about the visitor's own page.
+@derive(Eq, Show)
+pub struct Question {
+    pub request: str
+    pub ids: Vec<u64>
+    pub about: About
+}
+
+@derive(Copy, Eq, Show)
+pub enum About {
+    Pictures
+    Starters
+}
+
+/// The game on the stage: the one that was picked, else what is being played, else the first on the wall.
+fn App.staged(app: App, list: Library) -> Option<Entry> {
+    let shown = list.shown(app.filter)
+    if app.picked is .Some(id) {
+        for entry in shown {
+            if entry.id == id { return .Some(entry.clone()) }
+        }
+    }
+    for entry in shown {
+        if entry.status == .Playing { return .Some(entry.clone()) }
+    }
+    if shown.is_empty() { .None } else { .Some(shown[0].clone()) }
+}
+
+/// The games to pick from: those of the open list that wait to be played.
+fn waiting_games(list: Library) -> Vec<Entry> { list.shown(.Only(.WantToPlay)) }
+
+/// Puts a game that waits to be played on the stage, by chance, and never the one that is there.
+fn App.pick_game(mut app: App, context: Context) -> Vec<Command> {
+    let list = app.list()
+    let current = if app.staged(list) is .Some(entry) { entry.id } else { "" }
+    let choices = [entry.clone() for entry in waiting_games(list) if entry.id != current]
+    if choices.is_empty() { return [] }
+    let entry = choices[chance(context.new_id, choices.len())]
+    app.picked = .Some(entry.id.clone())
+    if !app.filter.shows(entry) { app.filter = .All }
+    []
+}
+
+/// A number below `count` out of a random id.
+priv fn chance(id: str, count: u64) -> u64 {
+    let sum: u64 = 7
+    for byte in std.bytes.of_str(id) { sum = (sum * 31 + byte.to_u64()) % 1_000_003 }
+    sum % count
+}
+
+/// One step on: from waiting to being played, from being played to completed.
+fn next_status(status: Status) -> Option<Status> {
+    match status {
+        .WantToPlay => .Some(.Playing)
+        .Playing => .Some(.Completed)
+        _ => .None
+    }
+}
+
+fn App.advance(mut app: App, id: str) -> Vec<Command> {
+    let .Some(entry) = app.library.get(id) else { return [] }
+    let .Some(status) = next_status(entry.status) else { return [] }
+    // What was started stays in sight.
+    if status == .Playing { app.picked = .Some(id.clone()) }
+    let commands = app.set_status(id, status)
+    // The button that had the focus may be about another game now, or gone.
+    if app.staged(app.list()) is .Some(_) { commands = [.Focus { id: STAGE_OPEN }] }
+    commands
+}
+
+/// Asks the catalog, unless an answer is on its way.
+fn App.ask_for_own(mut app: App, context: Context) -> Vec<Command> {
+    if app.shared is .Some(_) || app.blocked is .Some(_) || app.question is .Some(_) { return [] }
+    let ids: Vec<u64> = []
+    let about = About.Pictures
+    if app.starters.is_empty() && app.library.entries.len() <= FEW_GAMES {
+        ids = [id for id in STARTERS]
+        about = .Starters
+    } else {
+        for entry in app.library.entries {
+            if entry.game.art is .None && entry.game.id is .Some(id) && ids.len() < PICTURES_AT_ONCE { ids.push(id) }
+        }
+    }
+    if ids.is_empty() { return [] }
+    let request = "own-${context.new_id}"
+    app.question = .Some(Question { request: request.clone(), ids: ids.clone(), about })
+    [.FetchGames { request, ids }]
+}
+
+/// The page is whole without this answer, so a failure is not mentioned; the next visit asks again.
+fn App.take_own_answer(mut app: App, request: str, status: u32, body: str, context: Context) -> Vec<Command> {
+    let .Some(question) = app.question.clone() else { return [] }
+    if question.request != request { return [] }
+    app.question = .None
+    let answer = try read_answer(status, body)
+    let .Ok(games) = answer else { return [] }
+    let known: std.Map<u64, Game> = std.Map.new<u64, Game>()
+    for game in games {
+        if game.id is .Some(id) { known.insert(id, game.clone()) }
+    }
+    if question.about == .Starters {
+        for id in question.ids {
+            if known.get_cloned(id) is .Some(game) { app.starters.push(game) }
+        }
+        if app.starters.is_empty() { return [] }
+    } else {
+        for id in question.ids {
+            let art = ""
+            if known.get_cloned(id) is .Some(game) { art = game.art ?? "" }
+            app.library.set_art(catalog_entry(id), art)
+        }
+    }
+    app.ask_for_own(context)
+}

@@ -26,6 +26,12 @@ pub struct App {
     /// The ids of the games on the page when it was opened, for the way back to the nearest one.
     priv page_before_card: Vec<str> = []
     priv notice: Option<Notice> = .None
+    /// The id of the game picked by chance, or just started. It stays on the stage for this visit.
+    priv picked: Option<str> = .None
+    /// The question to the catalog about the visitor's own page that is still open.
+    priv question: Option<Question> = .None
+    /// Games to begin with.
+    priv starters: Vec<Game> = []
     /// Whether the page has the form for a game typed in by hand.
     priv manual_open: bool = false
     /// What was wrong with the manual form when it was last sent.
@@ -114,6 +120,9 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .Search { text } => app.search_for(text, context)
         .SearchAnswered { request, status, body } => app.take_answer(request, status, body)
         .AddFoundGame { id } => app.add_found(id, context)
+        .AddStarter { id } => app.add_starter(id, context)
+        .PickGame => app.pick_game(context)
+        .Advance { id } => app.advance(id)
         .StartSearch => [.Focus { id: SEARCH_FIELD }]
         .CloseSearch => app.close_search()
         .NameByHand => app.name_by_hand()
@@ -123,7 +132,11 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .CopyLink => app.copy_link()
         .LinkCopied => app.link_copied()
         .LinkRefused { link } => app.link_refused(link)
-        .GamesAnswered { request, status, body } => app.take_shared_answer(request, status, body, context)
+        .GamesAnswered { request, status, body } => {
+            let commands = app.take_shared_answer(request, status, body, context)
+            commands.append_move(app.take_own_answer(request, status, body, context))
+            commands
+        }
         .RetryShared => app.retry_shared(context)
         .AddShared { place } => app.add_shared(place, context)
         .AddAllShared => app.add_all_shared(context)
@@ -257,7 +270,7 @@ fn App.reveal(mut app: App, entry: Entry) {
     if !app.filter.shows(entry) { app.filter = .All }
 }
 
-priv fn App.set_status(mut app: App, id: str, status: Status) -> Vec<Command> {
+fn App.set_status(mut app: App, id: str, status: Status) -> Vec<Command> {
     let .Some(entry) = app.library.get(id) else { return [] }
     if entry.status == status { return [] }
     let was_shown = app.filter.shows(entry)

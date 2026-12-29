@@ -20,9 +20,9 @@ pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_cover
         }
         .Open(list) => html"""
             <section id="$SHARED" aria-labelledby="shared-name">
-                <header>
+                <header id="shared-head">
                     <p>$SHARED_WITH_YOU</p>
-                    <h2 id="shared-name">${if list.name.is_empty() { SHARED_LIBRARY.clone() } else { list.name.clone() }}</h2>
+                    <h2 id="shared-name" data-title>${if list.name.is_empty() { SHARED_LIBRARY.clone() } else { list.name.clone() }}</h2>
                     ${if blocked { html.Html.empty() } else { add_all_form(list, library) }}
                 </header>
                 ${if blocked { alert(SHARED_BLOCKED) } else { html.Html.empty() }}

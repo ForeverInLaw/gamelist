@@ -89,7 +89,7 @@ test "a shared list stands in place of the visitor's own and changes nothing of 
     let home = send(mut app, .AddressChanged { fragment: "" })
     assert !is_saving(home)
     assert shown(home) == "a2 a1"
-    assert home.commands == [.Focus { id: "app" }]
+    assert home.commands.contains(.Focus { id: "app" })
 
     let back = send(mut app, .AddressChanged { fragment: FRIENDS }, "g3")
     assert back.html.contains("Shared with you")
@@ -171,7 +171,7 @@ test "a link from a newer version of the site says so, whatever is in it" {
 test "an address with something else after # opens the visitor's own list" {
     for fragment in ["", "#", "#top", "#lis"] {
         let app = App.new()
-        assert follow(mut app, fragment).html.contains("Your library is empty")
+        assert follow(mut app, fragment).html.contains(OPENING)
     }
 }
 

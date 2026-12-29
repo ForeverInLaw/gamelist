@@ -91,10 +91,27 @@ const NAME_ERROR: str = "Enter a name."
 const YEAR_ERROR: str = "Enter a year as four digits."
 const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
 
+// The stage
+const DETAILS: str = "Details"
+const PICK_FOR_ME: str = "Pick one for me"
+const OPENING: str = "What will you play next?"
+const OPENING_HINT: str = "Keep every game you want to play in one place."
+const STARTERS_NAME: str = "Or start with one of these"
+
+/// Why this game is there.
+fn stage_label(status: Status, is_picked: bool) -> str {
+    if is_picked && status == .WantToPlay { return "Picked for you" }
+    match status {
+        .WantToPlay => "Up next"
+        .Playing => "Playing now"
+        _ => status_name(status)
+    }
+}
+
+fn advance_name(next: Status) -> str { if next == .Playing { "Start playing" } else { "Mark completed" } }
+
 // The library
 const LIBRARY: str = "Library"
-const EMPTY_LIBRARY: str = "Your library is empty"
-const EMPTY_LIBRARY_HINT: str = "Find the first game you want to play."
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 

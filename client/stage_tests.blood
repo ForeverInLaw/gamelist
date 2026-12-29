@@ -1,0 +1,110 @@
+/// The game that is shown large, and what the page asks the catalog for on its own accord.
+namespace client
+
+const PICTURE: str = "https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg"
+const ELDEN_RING: str = r#"{"id":119133,"name":"Elden Ring","year":2022,"platforms":["PC"],"genres":["RPG"],"cover":null,"art":"https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg"}"#
+
+fn stage_of(reply: Reply) -> str fails { std.NotFound } { part(reply.html, "<section id=\"stage\"", "</section>")? }
+
+/// The name on the stage.
+fn on_stage(reply: Reply) -> str fails { std.NotFound } {
+    let name = part(stage_of(reply)?, "<p id=\"stage-name\" data-title>", "</p>")?
+    name[name.find(">")? + 1..].clone()
+}
+
+fn advance(mut app: App, id: str) -> Reply fails { std.json.Bad } { press(mut app, "{\"type\":\"advance\",\"id\":\"$id\"}")? }
+
+/// What the page asked about its own games: the id of the question and the ids of the games.
+fn asked_for_own(reply: Reply) -> (str, Vec<u64>) fails { std.NotFound } {
+    for command in reply.commands {
+        if command is .FetchGames { request, ids } { return (request.clone(), ids.clone()) }
+    }
+    fail std.NotFound {}
+}
+
+test "the stage shows what is being played, else the first game of the wall" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    assert on_stage(add(mut app, "a2", "Celeste"))? == "Celeste"
+    let playing = set_status(mut app, "a1", "playing")?
+    assert on_stage(playing)? == "Hades"
+    assert stage_of(playing)?.contains("Playing now")
+    assert on_stage(filter_by(mut app, "want_to_play")?)? == "Celeste"
+    assert !filter_by(mut app, "dropped")?.html.contains("id=\"stage\"")
+}
+
+test "one button takes a game from waiting to playing to completed, and then is gone" {
+    let app = opened(.None)
+    let waiting = add(mut app, "a1", "Hades")
+    assert stage_of(waiting)?.contains("Start playing")
+    let started = advance(mut app, "a1")?
+    assert tile_of(started, "a1")?.contains("data-status=\"playing\"")
+    assert stage_of(started)?.contains("Mark completed")
+    let finished = advance(mut app, "a1")?
+    assert tile_of(finished, "a1")?.contains("data-status=\"completed\"")
+    assert finished.commands.contains(.Focus { id: "stage-open" })
+    assert !stage_of(finished)?.contains("data-event=\"advance\"")
+    assert !is_saving(advance(mut app, "a1")?)
+}
+
+test "picking by chance finds every game that waits, no other, and never the one on the stage" {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3", "a4"] { let _ = add(mut app, id, "Game $id") }
+    let _ = set_status(mut app, "a4", "completed")?
+    let _ = filter_by(mut app, "completed")?
+    let seen: Vec<str> = []
+    let before = ""
+    for i in 0..60 {
+        let reply = send(mut app, .PickGame, "id-$i")
+        let name = on_stage(reply)?
+        assert name != before && name != "Game a4"
+        assert !is_saving(reply)
+        if !seen.contains(name) { seen.push(name.clone()) }
+        before = name
+    }
+    assert seen.len() == 3
+}
+
+test "there is nothing to pick from when no other game waits" {
+    let app = opened(.None)
+    assert !stage_of(add(mut app, "a1", "Hades"))?.contains("pick-game")
+    assert stage_of(add(mut app, "a2", "Celeste"))?.contains("pick-game")
+    assert !stage_of(set_status(mut app, "a1", "dropped")?)?.contains("pick-game")
+}
+
+test "a first visit is offered well-known games, and one press adds one" {
+    let app = App.new()
+    let first = send(mut app, .Opened { stored: .None }, "n1")
+    let (request, ids) = asked_for_own(first)?
+    assert ids.contains(119_133)
+    let offered = games_arrive(mut app, "[$ELDEN_RING]", 200, request)
+    assert offered.html.contains("Add Elden Ring (2022)")
+    let added = press(mut app, "{\"type\":\"addStarter\",\"id\":\"119133\"}")?
+    assert is_saving(added)
+    assert on_stage(added)? == "Elden Ring"
+    assert stage_of(added)?.contains("data-art=\"$PICTURE\"")
+    assert added.html.contains("In library: Elden Ring (2022)")
+}
+
+test "without an answer from the catalog a first visit is still whole" {
+    let app = App.new()
+    let (request, _) = asked_for_own(send(mut app, .Opened { stored: .None }, "n1"))?
+    let reply = games_arrive(mut app, "", 503, request)
+    assert reply.html.contains(OPENING)
+    assert !reply.html.contains("id=\"starters\"")
+    assert reply.commands.is_empty()
+}
+
+test "games saved without a wide picture get one, once" {
+    let entries: Vec<str> = []
+    for id in [119133u64, 1, 2, 3, 4] { entries.push("{\"id\":\"catalog-$id\",\"game\":{\"id\":$id,\"name\":\"Game $id\"},\"added_at\":5}") }
+    let app = App.new()
+    let first = send(mut app, .Opened { stored: .Some("{\"schema\":8,\"entries\":[${std.text.join(entries, ",")}]}") }, "n1")
+    let (request, ids) = asked_for_own(first)?
+    assert ids.len() == 5
+    let reply = games_arrive(mut app, "[$ELDEN_RING]", 200, request)
+    assert tile_of(reply, "catalog-119133")?.contains("data-art=\"$PICTURE\"")
+    // Also for those that have none the catalog is not asked again.
+    let again = App.new()
+    assert (try asked_for_own(send(mut again, .Opened { stored: .Some(saved_document(reply)?) }))) is .Err(_)
+}

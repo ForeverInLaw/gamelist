@@ -12,6 +12,9 @@ pub struct Game {
     pub genres: Vec<str> = []
     /// Untrusted: show it only through `web_url`.
     pub cover: Option<str> = .None
+    /// A wide picture. As untrusted as the cover. Empty when the catalog was asked and has none; missing in games
+    /// saved before pictures were kept.
+    pub art: Option<str> = .None
 }
 
 /// The address without the spaces around it, if it is an absolute http or https one. `html` alone

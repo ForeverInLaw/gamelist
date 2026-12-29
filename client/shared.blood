@@ -39,7 +39,9 @@ fn App.open_address(mut app: App, fragment: str, context: Context) -> Vec<Comman
         app.loading = .Idle
         if app.notice != .Some(.Recovered) { app.notice = .None }
     }
-    app.ask_for_shared(context)
+    let commands = app.ask_for_shared(context)
+    commands.append_move(app.ask_for_own(context))
+    commands
 }
 
 /// The visitor followed a link on the page, or went back or forward.
