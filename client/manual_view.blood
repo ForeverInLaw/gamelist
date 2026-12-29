@@ -2,10 +2,20 @@
 namespace client
 
 const MANUAL_FORM: str = "add-game"
+const MANUAL_TOGGLE: str = "by-hand"
 const NAME_FIELD: str = "game-name"
 const YEAR_FIELD: str = "game-year"
 const PLATFORM_FIELD: str = "game-platform"
 const COVER_FIELD: str = "game-cover"
+
+/// The button that shows the form and puts it away.
+pub fn manual_toggle(open: bool) -> html.Html {
+    html"""
+        <form id="$MANUAL_TOGGLE" data-event="toggleManualForm">
+            <button aria-expanded="$open">$BY_HAND</button>
+        </form>
+        """
+}
 
 /// `novalidate`: the messages come from `ManualForm.read`, not from the browser.
 pub fn manual_form(errors: ManualErrors) -> html.Html {

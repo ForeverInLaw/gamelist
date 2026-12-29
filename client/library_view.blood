@@ -1,26 +1,44 @@
-/// The library: a grid of covers, or an invitation when it is empty.
+/// The library: a wall of covers, or an invitation when it is empty.
 namespace client
 
 pub fn library_section(library: Library, filter: Filter, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
-    if library.entries.is_empty() { return empty(if playlist is .None { EMPTY_LIBRARY } else { EMPTY_PLAYLIST }) }
-    let entries = library.shown(filter)
-    let manual = library.order.choice.sort == .Manual
-    if entries.is_empty() && filter is .Only(status) {
-        return empty(if playlist is .None { empty_status(status) } else { empty_playlist_status(status) })
+    if library.entries.is_empty() {
+        return if playlist is .None { empty(EMPTY_LIBRARY, EMPTY_LIBRARY_HINT) } else { empty(EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT) }
     }
+    let entries = library.shown(filter)
+    if entries.is_empty() && filter is .Only(status) {
+        return empty(if playlist is .None { empty_status(status) } else { empty_playlist_status(status) }, "")
+    }
+    let manual = library.order.choice.sort == .Manual
     let tiles = [tile(entry, playlist, failed_covers, manual) for entry in entries]
-    let list = html.Attrs.new().set("data-sort", library.order.choice.sort.key())
+    let list = html.Attrs.new().set("data-sort", library.order.choice.sort.key()).set("data-density", density(entries.len()))
     if manual { list = list.set("data-drop", "dropGame") }
     html"""
         <ul id="library" aria-label="${if playlist is .Some(open) { open.name.clone() } else { LIBRARY.clone() }}" $list>$tiles</ul>
         """
 }
 
-priv fn empty(text: str) -> html.Html {
+priv fn empty(text: str, hint: str) -> html.Html {
     html"""
-        <p id="empty-library">$text</p>
+        <div id="empty-library" data-lamp><p>$text</p><p>$hint</p></div>
         """
 }
+
+/// The more games there are, the smaller the covers. A handful fills the screen.
+priv fn density(count: u64) -> str {
+    if count <= 4 { "few" } else if count <= 40 { "some" } else if count <= 150 { "many" } else { "crowd" }
+}
+
+/// How large a game stands among the others: what is being played first, then the favourites.
+priv fn size(entry: Entry) -> str {
+    if entry.status == .Playing { return "large" }
+    if (entry.rating ?? 0) >= FAVOURITE { "medium" } else { "small" }
+}
+
+priv const FAVOURITE: u8 = 9
+
+/// The id of the element that shows an entry.
+pub fn tile_id(entry_id: str) -> str { "entry-$entry_id" }
 
 /// The id of the button that opens the card of an entry.
 pub fn cover_button(entry_id: str) -> str { "cover-$entry_id" }
@@ -31,17 +49,18 @@ pub fn remove_button(entry_id: str) -> str { "remove-$entry_id" }
 priv fn tile(entry: Entry, playlist: Option<Listed>, failed_covers: Vec<str>, manual: bool) -> html.Html {
     let name = entry.game.name
     html"""
-        <li id="entry-${entry.id}" data-id="${entry.id}" data-status="${entry.status.key()}">
-            <form data-event="openCard">
+        <li id="${tile_id(entry.id)}" data-id="${entry.id}" data-status="${entry.status.key()}" data-size="${size(entry)}">
+            <form data-event="openCard" data-cover>
                 <button id="${cover_button(entry.id)}" name="id" value="${entry.id}" aria-haspopup="dialog"
-                    aria-label="${open_label(name)}">${cover(entry.game, failed_covers)}</button>
+                    aria-label="${open_label(name)}">${cover(entry.game, failed_covers, .Tile)}</button>
             </form>
-            <h2>$name</h2>
-            ${details(entry.game)}
-            ${rating_mark(entry.rating)}
-            ${status_control(entry)}
-            ${if manual { move_control(entry) } else { html.Html.empty() }}
-            ${removal(entry, playlist)}
+            <div class="tools">
+                <div class="caption"><h2>$name</h2>${details(entry.game)}</div>
+                ${rating_mark(entry.rating)}
+                ${status_control(entry)}
+                ${if manual { move_control(entry) } else { html.Html.empty() }}
+                ${removal(entry, playlist)}
+            </div>
         </li>
         """
 }
@@ -54,7 +73,7 @@ priv fn removal(entry: Entry, playlist: Option<Listed>) -> html.Html {
 
 pub fn remove_form(entry: Entry, text: str, button: html.Attrs) -> html.Html {
     html"""
-        <form data-event="removeGame">
+        <form class="remove" data-event="removeGame">
             <button name="id" value="${entry.id}" aria-label="${remove_label(entry.game.name)}" $button>$text</button>
         </form>
         """
@@ -62,28 +81,17 @@ pub fn remove_form(entry: Entry, text: str, button: html.Attrs) -> html.Html {
 
 /// The year and the platforms, as far as they are known.
 pub fn details(game: Game) -> html.Html {
-    let known: Vec<str> = []
-    if game.year is .Some(year) { known.push("$year") }
-    if !game.platforms.is_empty() { known.push(std.text.join(game.platforms, ", ")) }
+    let known: Vec<html.Html> = []
+    if game.year is .Some(year) { known.push(detail("$year")) }
+    if !game.platforms.is_empty() { known.push(detail(std.text.join(game.platforms, ", "))) }
     if known.is_empty() { return html.Html.empty() }
     html"""
-        <p>${std.text.join(known, " · ")}</p>
+        <p>$known</p>
         """
 }
 
-/// The image, or the name in its place when there is none to show. The name is already beside it, so
-/// neither is read out.
-pub fn cover(game: Game, failed_covers: Vec<str>) -> html.Html {
-    if game.cover is .Some(link) {
-        if web_url(link) is .Some(url) {
-            if !failed_covers.contains(url) {
-                return html"""
-                    <img class="cover" src="$url" alt="" loading="lazy">
-                    """
-            }
-        }
-    }
+priv fn detail(text: str) -> html.Html {
     html"""
-        <span class="cover" aria-hidden="true">${game.name}</span>
+        <span>$text</span> 
         """
 }

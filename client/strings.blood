@@ -44,6 +44,7 @@ const CREDIT: str = "Game data from"
 
 // The search
 const SEARCH: str = "Search games"
+const SEARCH_HINT: str = "Find a game"
 const SEARCHING: str = "Searching…"
 const SEARCH_BUSY: str = "Too many searches at once. Wait a moment"
 const SEARCH_UNAVAILABLE: str = "Search is unavailable right now"
@@ -72,13 +73,15 @@ const YEAR: str = "Year (optional)"
 const PLATFORM: str = "Platform (optional)"
 const COVER: str = "Cover link (optional)"
 const ADD_GAME: str = "Add game"
+const BY_HAND: str = "Add by hand"
 const NAME_ERROR: str = "Enter a name."
 const YEAR_ERROR: str = "Enter a year as four digits."
 const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
 
 // The library
 const LIBRARY: str = "Library"
-const EMPTY_LIBRARY: str = "Your library is empty. Find the first game you want to play, and it will be kept only in this browser."
+const EMPTY_LIBRARY: str = "Your library is empty"
+const EMPTY_LIBRARY_HINT: str = "Find the first game you want to play. Your list is kept only in this browser."
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
@@ -110,7 +113,8 @@ fn placed_notice(name: str, place: u64, count: u64) -> str { "$name is now $plac
 
 // Playlists
 const PLAYLISTS: str = "Playlists"
-const EMPTY_PLAYLIST: str = "This playlist is empty. Find a game for it, or open one in your library and choose its playlists."
+const EMPTY_PLAYLIST: str = "This playlist is empty"
+const EMPTY_PLAYLIST_HINT: str = "Find a game for it, or open one in your library and choose its playlists."
 const NEW_PLAYLIST_NAME: str = "New playlist"
 const CREATE: str = "Create"
 const PLAYLIST_NAME: str = "Playlist name"

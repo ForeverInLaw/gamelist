@@ -43,6 +43,8 @@ pub enum Event {
     AddFoundGame { id: str }
     /// Type in the game that was not found.
     NameByHand
+    /// Show the form for a game typed in by hand, or put it away.
+    ToggleManualForm
     /// The fields as they were typed.
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
     /// Share the list on the page.

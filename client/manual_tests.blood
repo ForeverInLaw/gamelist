@@ -72,3 +72,14 @@ test "after a game is added the form is ready for the next one" {
     let reply = add(mut app, "a1", "Hades")
     assert reply.commands[1..] == [.ResetForm { id: "add-game" }, .Focus { id: "game-name" }]
 }
+
+test "the form comes on demand, stays for the next game, and goes away" {
+    let app = opened(.None)
+    let shown = press(mut app, "{\"type\":\"toggleManualForm\"}")?
+    assert shown.html.contains("id=\"add-game\"")
+    assert shown.commands == [.Focus { id: "game-name" }]
+    assert add(mut app, "a1", "Hades").html.contains("id=\"add-game\"")
+    let hidden = press(mut app, "{\"type\":\"toggleManualForm\"}")?
+    assert !hidden.html.contains("id=\"add-game\"")
+    assert hidden.commands.is_empty()
+}

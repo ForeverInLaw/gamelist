@@ -8,7 +8,7 @@ pub fn rating_form(entry: Entry) -> html.Html {
         choices.push(rating_choice("$rating", "$rating", entry.rating == .Some(rating)))
     }
     html"""
-        <form data-event="rate" data-autosend>
+        <form class="rate" data-event="rate" data-autosend>
             <input type="hidden" name="id" value="${entry.id}">
             <fieldset>
                 <legend>$RATING</legend>

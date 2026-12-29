@@ -10,9 +10,9 @@ pub fn status_control(entry: Entry) -> html.Html {
     let choice = "statuses-${entry.id}"
     let name = entry.game.name
     html"""
-        <button id="${status_button(entry.id)}" type="button" popovertarget="$choice"
+        <button id="${status_button(entry.id)}" class="status" type="button" popovertarget="$choice"
             aria-label="${status_label(name, entry.status)}">${status_name(entry.status)}</button>
-        <div id="$choice" popover role="group" aria-label="${status_choice_label(name)}">${status_form(entry)}</div>
+        <div id="$choice" class="menu" popover role="group" aria-label="${status_choice_label(name)}">${status_form(entry)}</div>
         """
 }
 

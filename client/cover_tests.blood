@@ -31,3 +31,18 @@ test "a saved cover with another scheme is never asked for" {
         assert !reply.html.contains("<img")
     }
 }
+
+test "a catalog cover comes in larger sizes and with leave to read its colours, any other image as it is" {
+    let app = opened(.None)
+    let catalog = "https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"
+    let _ = add(mut app, "a1", "Hades", "", "", catalog)
+    let reply = add(mut app, "a2", "Celeste", "", "", "https://img.example/a.jpg")
+    let tile = tile_of(reply, "a1")?
+    for part in ["src=\"$catalog\"", "/t_cover_big_2x/co39vc.jpg 528w", "/t_1080p/co39vc.jpg 811w", "crossorigin=\"anonymous\""] {
+        assert tile.contains(part)
+    }
+    let other = tile_of(reply, "a2")?
+    assert other.contains("src=\"https://img.example/a.jpg\"")
+    assert !other.contains("srcset") && !other.contains("crossorigin")
+    assert card_in(open_card(mut app, "a1")?.html).contains("/t_1080p/co39vc.jpg 811w")
+}

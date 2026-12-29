@@ -42,7 +42,8 @@ test "a filter shows only its games, and All brings back the rest" {
     let playing = filter_by(mut app, "playing")?
     assert shown(playing) == "a4 a2"
     assert counts(playing)? == "4 1 [2] 1 0 0"
-    assert playing.commands.is_empty()
+    assert playing.commands == [.ScrollToTop]
+    assert filter_by(mut app, "playing")?.commands.is_empty()
     assert shown(filter_by(mut app, "completed")?) == "a1"
     let all = show_all(mut app)?
     assert shown(all) == "a4 a3 a2 a1"

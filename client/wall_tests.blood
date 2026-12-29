@@ -1,0 +1,20 @@
+namespace client
+
+fn size_of(reply: Reply, id: str) -> str fails { std.NotFound } {
+    let tile = tile_of(reply, id)?
+    let from = tile.find("data-size=\"")? + 11
+    tile[from..tile.find_from("\"", from)?].clone()
+}
+
+test "what is being played stands out most, then a favourite, and neither changes the order" {
+    let app = opened(.None)
+    for id in ["a1", "a2", "a3"] { let _ = add(mut app, id, "Game $id") }
+    let _ = set_status(mut app, "a1", "playing")?
+    let _ = send(mut app, .Rate { id: "a2", rating: "8" })
+    assert size_of(send(mut app, .ShowAll), "a2")? == "small"
+    let reply = send(mut app, .Rate { id: "a2", rating: "9" })
+    assert size_of(reply, "a1")? == "large"
+    assert size_of(reply, "a2")? == "medium"
+    assert size_of(reply, "a3")? == "small"
+    assert shown(reply) == "a3 a2 a1"
+}

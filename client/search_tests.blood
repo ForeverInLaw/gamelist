@@ -41,11 +41,11 @@ test "typed text is searched for, and the games found show what tells them apart
     assert asked.commands == [.Search { request: "q1", text: "doom" }]
     let reply = answered(mut app, "[$DOOM,$DOOM_1993]")
     let first = result_of(reply, 7351)?
-    for detail in ["<h2>Doom</h2>", "2016 · PS4, PC", "src=\"https://img.example/doom.jpg\"", "Add Doom (2016)"] {
+    for detail in ["<h2>Doom</h2>", "<span>2016</span>", "<span>PS4, PC</span>", "src=\"https://img.example/doom.jpg\"", "Add Doom (2016)"] {
         assert first.contains(detail)
     }
     let second = result_of(reply, 673)?
-    for detail in ["1993 · DOS", "<span class=\"cover\" aria-hidden=\"true\">Doom</span>"] { assert second.contains(detail) }
+    for detail in ["<span>1993</span>", "<span>DOS</span>", "<span class=\"cover\" aria-hidden=\"true\">Doom</span>"] { assert second.contains(detail) }
     assert reply.html.find("found-7351")? < reply.html.find("found-673")?
     assert announced(reply)? == "2 games found"
     assert reply.commands.is_empty()
@@ -57,7 +57,7 @@ test "one click adds a found game as wanted, with everything known about it" {
     let document = saved_document(reply)?
     assert document.contains(DOOM)
     let tile = tile_of(reply, "catalog-7351")?
-    for detail in ["Doom", "2016 · PS4, PC", "src=\"https://img.example/doom.jpg\"", "data-status=\"want_to_play\""] {
+    for detail in ["Doom", "<span>2016</span>", "<span>PS4, PC</span>", "src=\"https://img.example/doom.jpg\"", "data-status=\"want_to_play\""] {
         assert tile.contains(detail)
     }
     assert reply.html.contains("Added Doom")

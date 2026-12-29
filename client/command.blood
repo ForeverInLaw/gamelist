@@ -22,6 +22,8 @@ pub enum Command {
     ResetForm { id: str }
     /// Open a dialog over the page. The next page without it closes it.
     ShowModal { id: str }
+    /// Go to the top of the page.
+    ScrollToTop
     /// Move the focus to an element, if the page shows it. The text of a field that is only for copying is selected.
     Focus { id: str }
 }

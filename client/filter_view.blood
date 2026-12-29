@@ -1,5 +1,8 @@
-/// The navigation: one button per filter, with the number of games behind it.
+/// The navigation: one button per filter, with the number of games behind it. Where the page is narrow the
+/// buttons are a popover, and a button with the current filter opens it.
 namespace client
+
+priv const VIEWS: str = "views"
 
 pub fn filter_button(filter: Filter) -> str { "filter-${filter.key()}" }
 
@@ -8,22 +11,33 @@ pub fn navigation(library: Library, current: Filter) -> html.Html {
     let items = [filter_item(library, filter, filter == current) for filter in filters]
     html"""
         <nav id="navigation" aria-label="$LIBRARY">
-            <ul>${filter_item(library, .All, current == .All)}$items</ul>
+            <button id="views-toggle" type="button" popovertarget="$VIEWS">${filter_name(current)} ${number("count-current", library.count(current))}</button>
+            <div id="$VIEWS" popover><ul>${filter_item(library, .All, current == .All)}$items</ul></div>
         </nav>
         """
 }
 
-priv fn filter_item(library: Library, filter: Filter, current: bool) -> html.Html {
-    let (event, name) = match filter {
-        .All => ("showAll", ALL)
-        .Only(status) => ("showStatus", status_name(status))
+priv fn filter_name(filter: Filter) -> str {
+    match filter {
+        .All => ALL.clone()
+        .Only(status) => status_name(status)
     }
+}
+
+priv fn number(id: str, value: u64) -> html.Html {
+    html"""
+        <span data-number id="$id">$value</span>
+        """
+}
+
+priv fn filter_item(library: Library, filter: Filter, current: bool) -> html.Html {
+    let event = if filter == .All { "showAll" } else { "showStatus" }
     let button = html.Attrs.new().aria("pressed", "$current")
     if filter is .Only(status) { button = button.set("name", "status").set("value", status.key()) }
     html"""
         <li>
             <form data-event="$event">
-                <button id="${filter_button(filter)}" $button>$name <span id="count-${filter.key()}">${library.count(filter)}</span></button>
+                <button id="${filter_button(filter)}" $button>${filter_name(filter)} ${number("count-${filter.key()}", library.count(filter))}</button>
             </form>
         </li>
         """

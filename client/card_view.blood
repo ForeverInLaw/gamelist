@@ -9,13 +9,15 @@ priv const CARD_NAME: str = "card-name"
 /// article must cover all of it, because a press on the dialog itself is taken for a press outside.
 pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning: html.Html) -> html.Html {
     html"""
-        <dialog id="$CARD" data-event="closeCard" aria-labelledby="$CARD_NAME">
-            <article>
+        <dialog id="$CARD" data-event="closeCard" data-from="${tile_id(entry.id)}" aria-labelledby="$CARD_NAME">
+            <article class="card">
+                <div class="card-cover" data-cover>${cover(entry.game, failed_covers, .Card)}</div>
+                <form class="card-close" method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>
+                <h2 id="$CARD_NAME" data-title>${entry.game.name}</h2>
+                <div class="card-controls">
                 $warning
-                ${cover(entry.game, failed_covers)}
-                <h2 id="$CARD_NAME">${entry.game.name}</h2>
                 ${facts(entry.game)}
-                <fieldset>
+                <fieldset class="statuses">
                     <legend>$STATUS</legend>
                     ${status_form(entry)}
                 </fieldset>
@@ -23,7 +25,7 @@ pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning
                 $playlists
                 ${note_form(entry)}
                 ${remove_form(entry, REMOVE_FROM_LIBRARY, html.Attrs.new())}
-                <form method="dialog"><button id="$CARD_CLOSE">$CLOSE</button></form>
+                </div>
             </article>
         </dialog>
         """

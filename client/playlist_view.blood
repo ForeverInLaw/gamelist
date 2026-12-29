@@ -33,7 +33,7 @@ priv fn playlist_item(library: Library, playlist: Listed, current: bool) -> html
     html"""
         <li>
             <form data-event="openPlaylist">
-                <button id="${playlist_button(playlist.id)}" $button>${playlist.name} <span>${library.count_in_playlist(playlist.id)}</span></button>
+                <button id="${playlist_button(playlist.id)}" $button>${playlist.name} <span data-number id="count-${playlist.id}">${library.count_in_playlist(playlist.id)}</span></button>
             </form>
         </li>
         """
@@ -73,7 +73,7 @@ priv fn rename_form(playlist: Listed, error: Option<str>) -> html.Html {
 /// For a game in the grid of a playlist.
 pub fn take_out_form(entry: Entry, playlist: Listed) -> html.Html {
     html"""
-        <form data-event="setInPlaylist">
+        <form class="remove" data-event="setInPlaylist">
             <input type="hidden" name="playlist" value="${playlist.id}">
             <button id="${remove_button(entry.id)}" name="id" value="${entry.id}"
                 aria-label="${take_out_label(entry.game.name, playlist.name)}">$REMOVE_FROM_PLAYLIST</button>
@@ -85,7 +85,7 @@ pub fn take_out_form(entry: Entry, playlist: Listed) -> html.Html {
 pub fn playlist_choice(library: Library, entry: Entry, error: Option<str>) -> html.Html {
     let choices = [playlist_checkbox(entry, each, library.is_in_playlist(entry.id, each.id)) for each in library.listed()]
     html"""
-        <fieldset>
+        <fieldset class="playlists">
             <legend>$PLAYLISTS</legend>
             $choices
             <form data-event="createPlaylist" novalidate>

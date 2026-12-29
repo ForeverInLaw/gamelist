@@ -83,6 +83,7 @@ fn App.add_found(mut app: App, id: str, context: Context) -> Vec<Command> {
 }
 
 /// Goes on in the manual form with the text that found nothing.
-fn App.name_by_hand(app: App) -> Vec<Command> {
+fn App.name_by_hand(mut app: App) -> Vec<Command> {
+    app.manual_open = true
     [.Fill { id: NAME_FIELD, text: app.search.text.clone() }, .Focus { id: NAME_FIELD }]
 }

@@ -26,6 +26,8 @@ pub struct App {
     /// The ids of the games on the page when it was opened, for the way back to the nearest one.
     priv page_before_card: Vec<str> = []
     priv notice: Option<Notice> = .None
+    /// Whether the page has the form for a game typed in by hand.
+    priv manual_open: bool = false
     /// What was wrong with the manual form when it was last sent.
     priv manual_errors: ManualErrors = ManualErrors {}
     /// Covers that did not load on this visit.
@@ -104,6 +106,7 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .SearchAnswered { request, status, body } => app.take_answer(request, status, body)
         .AddFoundGame { id } => app.add_found(id, context)
         .NameByHand => app.name_by_hand()
+        .ToggleManualForm => app.toggle_manual()
         .AddManualGame { name, year, platform, cover } =>
             app.add_manual(ManualForm { name, year, platform, cover }, context)
         .CopyLink => app.copy_link()
@@ -144,7 +147,11 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
 }
 
 priv fn App.open(mut app: App, stored: Option<str>, after_crash: bool) -> Vec<Command> {
-    if after_crash { app.notice = .Some(.Recovered) }
+    if after_crash {
+        app.notice = .Some(.Recovered)
+        // It may hold what the visitor was typing.
+        app.manual_open = true
+    }
     let commands = app.absorb(stored)
     app.replica.library.forget_deleted()
     app.library.forget_deleted()
@@ -161,7 +168,14 @@ priv fn App.hear_of(mut app: App, document: Option<str>) -> Vec<Command> {
     commands
 }
 
+priv fn App.toggle_manual(mut app: App) -> Vec<Command> {
+    app.manual_open = !app.manual_open
+    app.manual_errors = ManualErrors {}
+    if app.manual_open { [.Focus { id: NAME_FIELD }] } else { [] }
+}
+
 priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<Command> {
+    app.manual_open = true
     app.manual_errors = ManualErrors {}
     match form.read() {
         .Ok(game) => {
@@ -195,8 +209,9 @@ fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command>
 }
 
 priv fn App.show(mut app: App, filter: Filter) -> Vec<Command> {
+    if app.filter == filter { return [] }
     app.filter = filter
-    []
+    [.ScrollToTop]
 }
 
 priv fn App.sort_by(mut app: App, sort: Sort, now: u64) -> Vec<Command> {

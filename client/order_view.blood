@@ -30,8 +30,8 @@ pub fn move_control(entry: Entry) -> html.Html {
     let choice = "moves-${entry.id}"
     let label = move_label(entry.game.name)
     html"""
-        <button id="${move_button(entry.id)}" type="button" popovertarget="$choice" aria-label="$label">$MOVE</button>
-        <div id="$choice" popover role="group" aria-label="$label">
+        <button id="${move_button(entry.id)}" class="move" type="button" popovertarget="$choice" aria-label="$label">$MOVE</button>
+        <div id="$choice" class="menu" popover role="group" aria-label="$label">
             <form data-event="moveGame">
                 <input type="hidden" name="id" value="${entry.id}">
                 ${[step_button(step) for step in STEPS]}

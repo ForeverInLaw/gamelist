@@ -5,7 +5,7 @@ namespace client
 pub fn save_warning(saving: Saving) -> html.Html {
     if saving == .Fine { return html.Html.empty() }
     html"""
-        <div id="unsaved">
+        <div id="unsaved" class="notice">
             ${alert(SAVE_REFUSED)}
             <form data-event="retrySave"><button>$TRY_AGAIN</button></form>
         </div>
@@ -22,10 +22,12 @@ pub fn blocked_page(blocked: Blocked, library: Library, loading: Loading) -> htm
             """
     }
     html"""
-        ${alert(text)}
-        <form data-event="downloadStored"><button>$DOWNLOAD_STORED</button></form>
-        $own_list
-        ${if blocked.reason == .Damaged { way_on(library, loading) } else { html.Html.empty() }}
+        <div id="blocked" class="notice">
+            ${alert(text)}
+            <form data-event="downloadStored"><button>$DOWNLOAD_STORED</button></form>
+            $own_list
+            ${if blocked.reason == .Damaged { way_on(library, loading) } else { html.Html.empty() }}
+        </div>
         """
 }
 

@@ -1,0 +1,47 @@
+/// The cover of a game, on the wall and in its card.
+namespace client
+
+/// Where a cover is shown.
+@derive(Copy, Eq, Show)
+pub enum CoverPlace {
+    Tile
+    Card
+}
+
+/// The image, or the name in its place when there is none to show. The name is already beside it, so
+/// neither is read out.
+pub fn cover(game: Game, failed_covers: Vec<str>, place: CoverPlace) -> html.Html {
+    if game.cover is .Some(link) {
+        if web_url(link) is .Some(url) {
+            if !failed_covers.contains(url) {
+                return html"""
+                    <img class="cover" src="$url" alt="" draggable="false" ${sources(url, place)}>
+                    """
+            }
+        }
+    }
+    html"""
+        <span class="cover" aria-hidden="true">${game.name}</span>
+        """
+}
+
+/// A catalog cover comes in several sizes, and its server lets the page read the colours. About any
+/// other image neither is known, and asking to read it could keep it from being shown at all.
+priv fn sources(url: str, place: CoverPlace) -> html.Attrs {
+    let attrs = html.Attrs.new()
+    if place == .Tile { attrs = attrs.set("loading", "lazy") }
+    let image = url.strip_prefix(CATALOG_COVER) ?? return attrs
+    let widths: [(str, u32); 4] = [("t_cover_big", 264), ("t_cover_big_2x", 528), ("t_1080p", 811), ("t_720p_2x", 1081)]
+    let set = html.Srcset.new()
+    for (size, width) in widths {
+        set = set.width(html.Url.parse("$CATALOG_IMAGES$size/$image") ?? html.Url.invalid(), width)
+    }
+    let shown = match place {
+        .Tile => "auto, (max-width: 47.99em) 45vw, 20vw"
+        .Card => "(min-aspect-ratio: 6/5) 75vh, 100vw"
+    }
+    attrs.set("crossorigin", "anonymous").srcset(set).set("sizes", shown)
+}
+
+priv const CATALOG_IMAGES: str = "https://images.igdb.com/igdb/image/upload/"
+priv const CATALOG_COVER: str = "https://images.igdb.com/igdb/image/upload/t_cover_big/"

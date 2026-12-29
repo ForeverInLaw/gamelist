@@ -9,7 +9,7 @@ pub fn search_section(search: Search, library: Library, known_name: str, failed_
         <search id="search">
             <form id="$SEARCH_FORM" data-event="search" data-autosend>
                 <label for="$SEARCH_FIELD">$SEARCH</label>
-                <input id="$SEARCH_FIELD" type="search" name="text" autocomplete="off" maxlength="100">
+                <input id="$SEARCH_FIELD" type="search" name="text" placeholder="$SEARCH_HINT" autocomplete="off" maxlength="100">
             </form>
             <p id="search-status" aria-live="polite">${search.summary()}</p>
             ${results(search.outcome, library, known_name, failed_covers)}
@@ -56,7 +56,7 @@ priv fn result(game: Game, library: Library, known_name: str, failed_covers: Vec
     if known { button = button.aria("disabled", "true") }
     html"""
         <li id="found-$id">
-            ${cover(game, failed_covers)}
+            ${cover(game, failed_covers, .Tile)}
             <h2>${game.name}</h2>
             ${details(game)}
             <form data-event="addFoundGame">

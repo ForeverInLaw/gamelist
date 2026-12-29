@@ -25,14 +25,19 @@ const commands = {
   fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
   showModal: ({ id }) => document.getElementById(id)?.showModal(),
-  focus: ({ id }) => {
-    const element = document.getElementById(id);
-    element?.focus();
-    if (element?.readOnly) element.select();
-    // An element that has the focus already may have moved out of sight with it.
-    element?.scrollIntoView({ block: "nearest" });
-  },
+  scrollToTop: () => { scrollTo({ top: 0, behavior: "instant" }); },
+  focus: ({ id }) => focus(document.getElementById(id)),
 };
+
+function focus(element) {
+  // What is in a closed popover cannot take the focus, but the button that opens it can.
+  const popover = element?.closest("[popover]:not(:popover-open)");
+  const target = popover?.checkVisibility() === false ? document.querySelector(`[popovertarget="${popover.id}"]`) : element;
+  target?.focus();
+  if (target?.readOnly) target.select();
+  // An element that has the focus already may have moved out of sight with it.
+  target?.scrollIntoView({ block: "nearest" });
+}
 
 /** Resolves to false when the browser refuses, or offers no clipboard because the page came over plain HTTP. */
 async function copyText(text) {

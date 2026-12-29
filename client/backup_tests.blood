@@ -413,7 +413,7 @@ test "a backup loads in place of damaged data, which the visitor gets as a file,
     let loaded = send(mut app, .ReplaceWithBackup)
     assert loaded.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
     assert everything_in(saved_document(loaded)?)? == everything(mut source)?
-    assert loaded.html.contains("add-game")
+    assert loaded.html.contains("by-hand")
 
     let undone = send(mut app, .UndoRemove)
     assert saved_document(undone)? == DAMAGED

@@ -73,7 +73,7 @@ priv fn shared_tile(shared: SharedGame, at: u64, library: Library, blocked: bool
     if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
     html"""
         <li id="shared-$at" data-status="${shared.status.key()}">
-            ${cover(game, failed_covers)}
+            ${cover(game, failed_covers, .Tile)}
             <h3>${game.name}</h3>
             ${details(game)}
             <p>$opinion</p>
