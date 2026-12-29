@@ -63,7 +63,16 @@ test "a link shows the list with its name, order, statuses and ratings, and asks
     assert shared_tile_of(reply, 2)?.contains("<p>Completed · 1/10</p>")
     assert shared_tile_of(reply, 2)?.contains("<span>1999</span>")
     assert shared_tile_of(reply, 2)?.contains("<span>Dreamcast</span>")
-    assert shared_tile_of(reply, 2)?.contains("src=\"https://img.example/a.jpg\"")
+}
+
+test "the cover of a game typed in by hand is asked for only once the game is the visitor's own" {
+    let (app, reply) = at_friends()
+    let tile = shared_tile_of(reply, 2)?
+    assert !tile.contains("<img")
+    assert tile.contains("<span class=\"cover\" aria-hidden=\"true\">Наша игра</span>")
+    let added = send(mut app, .AddShared { place: "2" })
+    assert !added.html.contains("https://img.example/a.jpg")
+    assert at_home(mut app).html.contains("src=\"https://img.example/a.jpg\"")
 }
 
 test "a shared list stands in place of the visitor's own and changes nothing of it" {

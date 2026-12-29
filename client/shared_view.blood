@@ -69,11 +69,14 @@ priv fn add_all_form(list: SharedList, library: Library) -> html.Html {
 
 priv fn shared_tile(shared: SharedGame, at: u64, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
     let .Known(game) = shared.found else { return html.Html.empty() }
+    // The author of the link chose this address, and the site behind it would learn who opened the link.
+    let shown = game.clone()
+    if game.id is .None { shown.cover = .None }
     let opinion = status_name(shared.status)
     if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
     html"""
         <li id="shared-$at" data-status="${shared.status.key()}">
-            ${cover(game, failed_covers, .Tile)}
+            ${cover(shown, failed_covers, .Tile)}
             <h3>${game.name}</h3>
             ${details(game)}
             <p>$opinion</p>
