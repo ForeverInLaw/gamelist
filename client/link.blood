@@ -7,9 +7,9 @@ const LINK_START: str = "#list="
 /// Links made before must stay readable, so raise it only when an older page would read a new link wrongly.
 const LINK_VERSION: u64 = 1
 
-/// Longer lists go into a file. A link is one message: Discord takes 2,000 characters (https://docs.discord.com/developers/resources/message) and
-/// Telegram 4,096 (https://core.telegram.org/bots/api#sendmessage); browsers take far more. The rest is for the address
-/// of the site.
+/// Longer lists go into a file. A link is one message: Discord takes 2,000 characters
+/// (https://docs.discord.com/developers/resources/message) and Telegram 4,096
+/// (https://core.telegram.org/bots/api#sendmessage); browsers take far more. The rest is for the address of the site.
 const LINK_LIMIT: u64 = 1_900
 
 // A link can come from anyone, so a few characters must not turn into more than a page can show.
