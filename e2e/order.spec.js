@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { atRest } from "./at-rest.js";
+import { addByHand } from "./by-hand.js";
 
 // Everything is on screen, so that the mouse can reach it. The tests that are about scrolling have a smaller screen.
 test.use({ viewport: { width: 1000, height: 2400 } });
@@ -13,11 +15,9 @@ const said = (page) => page.getByRole("status");
 /** The newest game first, in the manual order. */
 async function start(page, ...added) {
   await page.goto("/");
-  for (const name of added) {
-    await page.getByLabel("Game name").fill(name);
-    await page.getByLabel("Game name").press("Enter");
-  }
+  await addByHand(page, ...added);
   await sort(page, "Manual").check();
+  await atRest(page);
 }
 
 async function pointIn(page, name, x = 0.5, y = 0.5) {
@@ -92,7 +92,9 @@ test("a game is dragged by its cover with the mouse, stays the same element, and
 
 test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card, and at the edge the page scrolls along", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 700 } });
-  await start(page, "One", "Two", "Three", "Four", "Five", "Six");
+  // Enough of them for a page to scroll through.
+  const added = ["One", "Two", ...Array.from({ length: 16 }, (_, at) => `Game ${at + 3}`)];
+  await start(page, ...added);
   /** Scrolls until the grid starts this far below the top of the screen. Returns where the page is then. */
   const gridAt = (top) => library(page).evaluate((list, top) => {
     scrollTo(0, scrollY + list.getBoundingClientRect().top - top);
@@ -101,7 +103,7 @@ test("a finger drags a game after a short hold; without it the page scrolls and 
   const scrolled = () => page.evaluate(() => scrollY);
   const first = await gridAt(150);
   const touch = await finger(page);
-  const order = ["Six", "Five", "Four", "Three", "Two", "One"];
+  const order = added.toReversed();
   const onScreen = async () => {
     for (const name of order) {
       const [x, y] = await pointIn(page, name);
@@ -128,7 +130,7 @@ test("a finger drags a game after a short hold; without it the page scrolls and 
   await touch.move(...await pointIn(page, "One"));
   await page.waitForTimeout(150);
   await touch.up();
-  await expect(names(page)).toHaveText(["Six", "Five", "Four", "Three", "One", "Two"]);
+  await expect(names(page)).toHaveText([...order.slice(0, -2), "One", "Two"]);
   expect(await scrolled()).toBe(before);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -206,6 +208,8 @@ test("in a wall of uneven tiles a game goes to where the pointer is and settles 
     const before = await order();
     await drag(page, name, target, 0.5, { hold: true });
     const held = () => page.evaluate(() => [...document.querySelectorAll("#library > li:not(.sortable-drag)")].map((li) => li.dataset.id).join(" "));
+    // The tiles that made way have come to rest.
+    await page.waitForTimeout(300);
     const settled = await held();
     for (let look = 0; look < 6; look++) {
       await page.waitForTimeout(70);

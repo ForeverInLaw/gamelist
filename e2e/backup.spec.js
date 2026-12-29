@@ -1,13 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { addByHand } from "./by-hand.js";
 
 const names = (page) => page.getByRole("list", { name: "Library" }).getByRole("heading");
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const saved = (page) => page.evaluate(() => localStorage.getItem("gamelist"));
-const add = async (page, name) => {
-  await page.getByLabel("Game name").fill(name);
-  await page.getByLabel("Game name").press("Enter");
-};
 const choose = (page, file) => page.getByLabel("Load backup").setInputFiles(file);
 const download = async (page, name) => {
   const [file] = await Promise.all([page.waitForEvent("download"), button(page, name).click()]);
@@ -16,7 +13,7 @@ const download = async (page, name) => {
 
 test("a list is downloaded, loaded in another browser, and merged, replaced and undone", async ({ page, browser }) => {
   await page.goto("/");
-  for (const name of ["Hades é", "Celeste"]) await add(page, name);
+  for (const name of ["Hades é", "Celeste"]) await addByHand(page, name);
   await button(page, "Open Celeste").click();
   await page.getByLabel("Note").fill("from Ann");
   await button(page, "Close").click();
@@ -38,7 +35,7 @@ test("a list is downloaded, loaded in another browser, and merged, replaced and 
 
   await test.step("the same file can be chosen again and brings back only what is missing", async () => {
     await button(one, "Remove Hades é").click();
-    await add(one, "Fez");
+    await addByHand(one, "Fez");
     await choose(one, await file.path());
     await button(one, "Merge with your list").click();
     await expect(names(one)).toHaveText(["Fez", "Celeste", "Hades é"]);

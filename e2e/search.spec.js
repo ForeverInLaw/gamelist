@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addByHand } from "./by-hand.js";
 import { stubSearch } from "./catalog.js";
 
 const game = (id, name) => ({ id, name, year: 2020, platforms: ["PC"], genres: [], cover: null });
@@ -50,8 +51,7 @@ test("without the catalog the search says so and the library goes on working", a
   await search(page).fill("hades");
   await expect(page.getByText("Search is unavailable right now")).toBeVisible();
 
-  await page.getByLabel("Game name").fill("Hades");
-  await page.getByLabel("Game name").press("Enter");
+  await addByHand(page, "Hades");
   await expect(library(page)).toHaveText(["Hades"]);
   await page.reload();
   await expect(library(page)).toHaveText(["Hades"]);

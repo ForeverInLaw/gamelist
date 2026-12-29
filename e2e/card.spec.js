@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addByHand } from "./by-hand.js";
 
 const cover = (page, name) => page.getByRole("button", { name: `Open ${name}` });
 const card = (page, name) => page.getByRole("dialog", { name });
@@ -11,10 +12,7 @@ const caret = (page) => note(page).evaluate((field) => [field === document.activ
 
 async function start(page, ...names) {
   await page.goto("/");
-  for (const name of names) {
-    await page.getByLabel("Game name").fill(name);
-    await page.getByLabel("Game name").press("Enter");
-  }
+  await addByHand(page, ...names);
 }
 
 /** A press next to the dialog. */

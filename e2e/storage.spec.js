@@ -1,12 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { addByHand, nameField } from "./by-hand.js";
 
-const field = (page) => page.getByLabel("Game name");
 const names = (page) => page.getByRole("list", { name: "Library" }).getByRole("heading");
-const add = async (page, name) => {
-  await field(page).fill(name);
-  await field(page).press("Enter");
-};
 const saved = (page) => page.evaluate(() => localStorage.getItem("gamelist"));
 
 test("two tabs show each other's changes and keep both sides of simultaneous ones", async ({ context }) => {
@@ -16,18 +12,18 @@ test("two tabs show each other's changes and keep both sides of simultaneous one
   await Promise.all([one.goto("/"), two.goto("/")]);
 
   await test.step("a game added in one tab appears in the other, around what is being typed there", async () => {
-    await field(two).fill("Half-typed");
-    await add(one, "Hades");
+    await (await nameField(two)).fill("Half-typed");
+    await addByHand(one, "Hades");
     await expect(names(two)).toHaveText(["Hades"]);
-    await expect(field(two)).toHaveValue("Half-typed");
+    await expect(await nameField(two)).toHaveValue("Half-typed");
   });
 
   await test.step("a tab that has not heard of the other's save yet does not lose it", async () => {
     await two.evaluate(() => { window.busy = true; });
-    await add(one, "Celeste");
+    await addByHand(one, "Celeste");
     await one.getByRole("button", { name: "Remove Hades" }).click();
     await expect(names(two)).toHaveText(["Hades"]);
-    await add(two, "Portal 2");
+    await addByHand(two, "Portal 2");
     await expect(names(two)).toHaveText(["Portal 2", "Celeste"]);
     await expect(names(one)).toHaveText(["Portal 2", "Celeste"]);
     await two.evaluate(() => { window.busy = false; });
@@ -61,7 +57,7 @@ test("two tabs show each other's changes and keep both sides of simultaneous one
 test("a save the browser refuses is announced, and the game is saved once there is space", async ({ page }) => {
   const warning = page.getByRole("alert").filter({ hasText: "refused to save" });
   await page.goto("/");
-  await add(page, "Hades");
+  await addByHand(page, "Hades");
   await page.evaluate(() => {
     for (let size = 1 << 20; size >= 1; size = Math.floor(size / 2)) {
       for (let n = 0; ; n++) {
@@ -71,7 +67,7 @@ test("a save the browser refuses is announced, and the game is saved once there 
   });
   const before = await saved(page);
 
-  await add(page, "Celeste");
+  await addByHand(page, "Celeste");
   await expect(warning).toBeInViewport();
   await expect(names(page)).toHaveText(["Celeste", "Hades"]);
   expect(await saved(page)).toBe(before);

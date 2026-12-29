@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addByHand, nameField } from "./by-hand.js";
 import { stubSearch } from "./catalog.js";
 
 const MARKUP = `<img src=x onerror="alert(1)"> & "quotes"`;
@@ -15,6 +16,7 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
   const tiles = library.getByRole("listitem");
   const names = library.getByRole("heading");
   const add = async (name) => {
+    await nameField(page);
     await field.pressSequentially(name);
     await field.press("Enter");
   };
@@ -31,7 +33,7 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(names).toHaveText(["Hades"]);
-    await expect(tiles.first()).toContainText("2020 · PC, Switch");
+    await expect(tiles.first()).toContainText("2020 PC, Switch");
     await expect(page.getByRole("button", { name: "In library: Hades (2020)" })).toBeFocused();
   });
 
@@ -80,6 +82,7 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
   });
 
   await test.step("after a trap the page goes on from the saved games", async () => {
+    await nameField(page);
     await page.evaluate(() => { window.crashNext = true; });
     await add("Lost");
     await expect(page.getByRole("alert")).toContainText("the last change was lost");
@@ -97,7 +100,7 @@ test("a cover from another site is shown, and one that fails gives way to the na
   await page.route("https://covers.example/**", (route) =>
     route.request().url().includes("missing") ? route.abort() : route.fulfill({ contentType: "image/svg+xml", body: image }));
   const add = async (name, cover) => {
-    await page.getByLabel("Game name").fill(name);
+    await (await nameField(page)).fill(name);
     await page.getByLabel("Cover link").fill(cover);
     await page.getByRole("button", { name: "Add game" }).click();
   };
@@ -111,9 +114,12 @@ test("a cover from another site is shown, and one that fails gives way to the na
   await expect(tile("Celeste").locator("img")).toHaveCount(0);
   await expect(tile("Celeste").locator(".cover")).toHaveText("Celeste");
   await expect.poll(() => tile("Hades").locator("img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
-  const [shown, replaced] = [await box("Hades"), await box("Celeste")];
-  expect(replaced.width).toBeCloseTo(shown.width, 0);
-  expect(replaced.height).toBeCloseTo(shown.height, 0);
+  // Both have come to rest by then.
+  await expect(async () => {
+    const [shown, replaced] = [await box("Hades"), await box("Celeste")];
+    expect(replaced.width).toBeCloseTo(shown.width, 0);
+    expect(replaced.height).toBeCloseTo(shown.height, 0);
+  }).toPass();
 });
 
 test.describe("statuses", () => {
@@ -126,10 +132,7 @@ test.describe("statuses", () => {
     const filter = (name) => page.getByRole("navigation").getByRole("button", { name });
 
     await page.goto("/");
-    for (const name of ["Hades", "Celeste", "Portal"]) {
-      await page.getByLabel("Game name").fill(name);
-      await page.getByLabel("Game name").press("Enter");
-    }
+    await addByHand(page, "Hades", "Celeste", "Portal");
     await filter("Want to play 3").click();
 
     await status("Celeste").press("Enter");
@@ -160,6 +163,31 @@ test.describe("statuses", () => {
     await page.reload();
     await expect(status("Celeste")).toHaveText("Playing");
   });
+});
+
+test("on a phone the navigation is folded away, and everything is done with a finger", async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const views = page.getByRole("button", { name: /^All/ });
+  const filter = (name) => page.getByRole("navigation").getByRole("button", { name });
+  await page.goto("/");
+  await addByHand(page, "Hades", "Celeste");
+
+  await page.getByRole("button", { name: "Open Hades" }).tap();
+  const card = page.getByRole("dialog", { name: "Hades" });
+  await card.getByRole("button", { name: "Playing" }).tap();
+  await card.getByRole("radio", { name: "9", exact: true }).tap();
+  await card.getByRole("button", { name: "Close" }).tap();
+  await expect(card).toHaveCount(0);
+
+  await expect(filter("Playing 1")).toBeHidden();
+  await views.tap();
+  await filter("Playing 1").tap();
+  await expect(filter("Want to play 1")).toBeHidden();
+  await expect(page.getByRole("list", { name: "Library" }).getByRole("heading")).toHaveText(["Hades"]);
+  await expect(page.getByRole("button", { name: /^Playing 1/ })).toBeInViewport();
+  // Nothing sticks out to the side.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.close();
 });
 
 /** Lets the test set `crashNext`: from the next event on, this client traps on every call, as it does after a real trap. */
