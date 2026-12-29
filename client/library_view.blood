@@ -4,7 +4,7 @@ namespace client
 /// `ways_in` is what else can fill an empty list.
 pub fn library_section(library: Library, filter: Filter, playlist: Option<Listed>, ways_in: html.Html, failed_covers: Vec<str>) -> html.Html {
     if library.entries.is_empty() {
-        let (text, hint) = if playlist is .None { (EMPTY_LIBRARY, EMPTY_LIBRARY_HINT) } else { (EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT) }
+        let (text, hint) = if playlist is .None { (EMPTY_LIBRARY, "$EMPTY_LIBRARY_HINT $KEPT_HERE") } else { (EMPTY_PLAYLIST, EMPTY_PLAYLIST_HINT.clone()) }
         return empty(text, hint, html"""
             <div>
                 <form data-event="startSearch"><button class="main-button">$SEARCH_HINT</button></form>

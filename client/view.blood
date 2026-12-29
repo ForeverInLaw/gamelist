@@ -24,9 +24,12 @@ pub fn page(app: App) -> html.Html {
 }
 
 priv fn footer(app: App) -> html.Html {
+    // An empty library says where it is kept by itself.
+    let is_editor = app.shared is .None && app.blocked is .None
+    let says_kept = is_editor && !(app.library.entries.is_empty() && app.open_playlist() is .None)
     html"""
         <footer id="credit" ${covered(app)}>
-            ${if app.shared is .None && app.blocked is .None && !app.library.is_blank() { kept_here() } else { html.Html.empty() }}
+            ${if says_kept { kept_here() } else { html.Html.empty() }}
             ${credit()}
         </footer>
         """

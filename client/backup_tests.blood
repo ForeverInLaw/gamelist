@@ -478,7 +478,8 @@ test "data from a newer version of the site is not to be replaced" {
 
 test "the page says once where the list is kept" {
     let app = opened(.None)
-    for reply in [send(mut app, .ShowAll), add(mut app, "a1", "One")] {
+    let pages = [send(mut app, .ShowAll), create(mut app, "p1", "Co-op"), send(mut app, .ShowLibrary), add(mut app, "a1", "One")]
+    for reply in pages {
         let at = reply.html.find("only in this browser")?
         assert (try reply.html.find_from("only in this browser", at + 1)) is .Err(_)
     }

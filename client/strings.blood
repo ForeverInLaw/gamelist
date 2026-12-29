@@ -94,7 +94,7 @@ const COVER_ERROR: str = "Enter a link that starts with http:// or https://."
 // The library
 const LIBRARY: str = "Library"
 const EMPTY_LIBRARY: str = "Your library is empty"
-const EMPTY_LIBRARY_HINT: str = "Find the first game you want to play. Your list is kept only in this browser."
+const EMPTY_LIBRARY_HINT: str = "Find the first game you want to play."
 const REMOVE: str = "Remove"
 const UNDO: str = "Undo"
 
