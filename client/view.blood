@@ -19,11 +19,30 @@ pub fn page(app: App) -> html.Html {
         $recovered
         $body
         ${toast(app.notice)}
-        <footer id="credit">
+        ${footer(app)}
+        """
+}
+
+priv fn footer(app: App) -> html.Html {
+    html"""
+        <footer id="credit" ${covered(app)}>
             ${if app.shared is .None && app.blocked is .None && !app.library.is_blank() { kept_here() } else { html.Html.empty() }}
-            <p>$CREDIT <a href="https://www.igdb.com">IGDB.com</a></p>
+            ${credit()}
         </footer>
         """
+}
+
+/// The source of the game data. Its terms want it named wherever its data is shown.
+fn credit() -> html.Html {
+    html"""
+        <p class="credit">$CREDIT <a href="https://www.igdb.com">$CREDIT_SITE</a></p>
+        """
+}
+
+/// For what lies under the results of a search.
+priv fn covered(app: App) -> html.Attrs {
+    let attrs = html.Attrs.new()
+    if app.search.is_open() { attrs.flag("inert") } else { attrs }
 }
 
 priv fn kept_here() -> html.Html {
@@ -67,12 +86,9 @@ priv fn editor(app: App) -> html.Html {
     // An open card covers the page and everything on it.
     let warning = save_warning(app.saving)
     let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
-    // The results of a search cover all this.
-    let desk = html.Attrs.new()
-    if app.search.is_open() { desk = desk.flag("inert") }
     html"""
         $over_page
-        <div id="desk" $desk>
+        <div id="desk" ${covered(app)}>
             ${backup_notice(app.library, app.loading)}
             ${list_head(app, list)}
             ${if app.manual_open { manual_form(app.manual_errors) } else { html.Html.empty() }}

@@ -248,3 +248,18 @@ test "the source of the game data is named on every page" {
         assert page.html.contains("Game data from <a href=\"https://www.igdb.com\">IGDB.com</a>")
     }
 }
+
+test "over the results the source is named at their end, and the footer below them is out of reach" {
+    let link = "Game data from <a href=\"https://www.igdb.com\">IGDB.com</a>"
+    let app = found(DOOM)
+    let open = send(mut app, .Saved)
+    let results = part(open.html, "<search", "</search>")?
+    assert results.find("found-7351")? < results.find(link)?
+    assert open.html.contains("<footer id=\"credit\" inert>")
+
+    let closed = send(mut app, .CloseSearch)
+    assert !part(closed.html, "<search", "</search>")?.contains(link)
+    let footer = part(closed.html, "<footer id=\"credit\"", "</footer>")?
+    assert footer.contains(link)
+    assert !footer.contains("inert")
+}

@@ -25,8 +25,9 @@ input::placeholder { color: var(--text-dim); opacity: 1; }
 /* The one thing to do here. */
 .main-button, #add-game button:not([form]), .notice :is(button, .file) { background: var(--paper); border-radius: var(--radius); color: var(--on-paper); font-weight: 650; min-height: var(--touch); padding: 0 var(--space-4); }
 
-#credit { color: var(--text-dim); display: flex; flex-wrap: wrap; font-size: var(--size-small); gap: var(--space-1) var(--space-5); padding: 0 var(--gutter) var(--space-6); position: relative; transition: opacity var(--duration-quick) ease; z-index: var(--layer-lit); }
-#credit a { padding-block: var(--space-3); }
+#credit { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); padding: 0 var(--gutter) var(--space-6); position: relative; transition: opacity var(--duration-quick) ease; z-index: var(--layer-lit); }
+#credit p, .credit { color: var(--text-dim); font-size: var(--size-small); }
+.credit a { padding-block: var(--space-3); }
 /* The name of the cover that is pointed at takes this place. */
 @media (hover: hover) { main:has(#library[data-motion-shade]) #credit { opacity: 0; } }
 @media (max-width: 47.99em) { #credit { padding-bottom: 7rem; } }

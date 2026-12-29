@@ -24,6 +24,7 @@ pub fn search_section(search: Search, library: Library, list_name: str, known_na
                     ${if open { leave_controls(library, list_name) } else { html.Html.empty() }}
                 </div>
                 ${results(search, library, known_name, failed_covers)}
+                ${if open { credit() } else { html.Html.empty() }}
             </div>
         </search>
         """

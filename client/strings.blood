@@ -46,6 +46,7 @@ fn backup_content(file: str, games: u64, playlists: u64) -> str {
 
 /// Followed by a link to the source.
 const CREDIT: str = "Game data from"
+const CREDIT_SITE: str = "IGDB.com"
 
 // The search
 const SEARCH: str = "Search games"

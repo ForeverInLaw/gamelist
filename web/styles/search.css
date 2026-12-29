@@ -25,8 +25,10 @@
 #found .empty { margin-inline: 0; width: min(46rem, 100%); }
 #found:has(.empty) #search-status { clip-path: inset(50%); }
 
-/* The library gives way to them; its place on the page stays. */
-#desk[inert] { opacity: 0; }
+#found .credit { padding-top: var(--space-5); }
+
+/* The page gives way to them; its place stays. */
+:is(#desk, #credit)[inert] { opacity: 0; }
 html:has([data-open]) { overflow: hidden; }
 body:has([data-open]) { padding-inline-end: var(--scrollbar, 0); }
 
