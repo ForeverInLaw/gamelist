@@ -1,0 +1,36 @@
+/* The search field in the bar, and what was found, over the whole page. */
+#search, #search-form { display: contents; }
+#search-form label { clip-path: inset(50%); position: absolute; }
+#search-field { background: url("/assets/icons/search.svg") 12px center / 15px no-repeat var(--field); flex: 0 1 17rem; margin-inline-start: auto; min-width: 0; padding-inline-start: 38px; }
+#search-field:focus { color-scheme: light; background-color: var(--paper); background-image: none; padding-inline-start: 12px; color: var(--on-paper); outline-offset: 2px; }
+#search-field:focus::placeholder { color: #595959; }
+#search-field::-webkit-search-cancel-button { filter: grayscale(1); }
+
+/* Without results only the line for screen readers is in it. */
+#found { inset: var(--bar) 0 0; pointer-events: none; position: fixed; }
+[data-open] #found { overflow: hidden auto; overscroll-behavior: contain; padding: 0 var(--gutter) var(--space-6); pointer-events: auto; scroll-padding: 5rem 0 var(--space-4); }
+#found-head { align-items: center; column-gap: var(--space-4); display: flex; }
+[data-open] #found-head { margin-inline: calc(var(--gutter) * -1); min-height: 3.75rem; padding-inline: var(--gutter); position: sticky; top: 0; z-index: var(--layer-lit); }
+#found-head::before { background: linear-gradient(#000 calc(100% - 28px), transparent); content: ""; inset: 0 0 -16px; opacity: 0; pointer-events: none; position: absolute; z-index: -1; }
+#found[data-motion-stuck] #found-head::before { opacity: 0.94; }
+#search-status { color: var(--text-dim); margin-inline-end: auto; }
+#search-target { white-space: nowrap; }
+#search-target [data-number] { font-size: 1em; font-weight: 700; }
+#found-head button { font-weight: 650; min-height: var(--touch); padding-inline: var(--space-2); margin-inline-end: calc(var(--space-2) * -1); }
+#not-found { align-items: center; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding-block: var(--space-4) 0; }
+#not-found p { color: var(--text-dim); }
+#not-found button { min-height: var(--touch); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+/* It says the same, larger. */
+#found .empty { margin-inline: 0; width: min(46rem, 100%); }
+#found:has(.empty) #search-status { clip-path: inset(50%); }
+
+/* The library gives way to them; its place on the page stays. */
+#desk[inert] { opacity: 0; }
+html:has([data-open]) { overflow: hidden; }
+body:has([data-open]) { padding-inline-end: var(--scrollbar, 0); }
+
+@media (max-width: 47.99em) {
+  #search-field { background-position-x: 12px; flex: 1 1 0; padding-inline: 36px 8px; }
+  [data-open] #found { padding-bottom: max(var(--space-6), env(safe-area-inset-bottom)); }
+}

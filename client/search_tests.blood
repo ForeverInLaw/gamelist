@@ -41,7 +41,7 @@ test "typed text is searched for, and the games found show what tells them apart
     assert asked.commands == [.Search { request: "q1", text: "doom" }]
     let reply = answered(mut app, "[$DOOM,$DOOM_1993]")
     let first = result_of(reply, 7351)?
-    for detail in ["<h2>Doom</h2>", "<span>2016</span>", "<span>PS4, PC</span>", "src=\"https://img.example/doom.jpg\"", "Add Doom (2016)"] {
+    for detail in ["<h3>Doom</h3>", "<span>2016</span>", "<span>PS4, PC</span>", "src=\"https://img.example/doom.jpg\"", "Add Doom (2016)"] {
         assert first.contains(detail)
     }
     let second = result_of(reply, 673)?
@@ -73,7 +73,7 @@ test "the card of a game from the catalog names its genres" {
 
 test "a game from the library is marked in the results and is not added twice" {
     let app = found("$DOOM,$DOOM_1993")
-    assert result_of(send(mut app, .ShowAll), 7351)?.contains("Add</button>")
+    assert result_of(send(mut app, .Saved), 7351)?.contains("Add</button>")
     let reply = send(mut app, .AddFoundGame { id: "7351" })
     let marked = result_of(reply, 7351)?
     assert marked.contains("aria-disabled=\"true\"")
@@ -152,7 +152,6 @@ test "nothing found, no search right now, and too many searches are three differ
         let failed = answered(mut app, body, status, "q2")
         assert announced(failed)? == "Search is unavailable right now"
         assert failed.html.contains("Try again")
-        assert !failed.html.contains("nameByHand")
         let _ = look_for(mut app, "")
     }
 
@@ -177,7 +176,52 @@ test "a game that was not found can be added by hand under the typed name" {
     let _ = look_for(mut app, "My <own> game")
     let _ = answered(mut app, "[]")
     let reply = send(mut app, .NameByHand)
-    assert reply.commands == [.Fill { id: "game-name", text: "My <own> game" }, .Focus { id: "game-name" }]
+    assert reply.commands[1..] == [.Fill { id: "game-name", text: "My <own> game" }, .Focus { id: "game-name" }]
+    assert !is_searching(reply)
+}
+
+/// Whether the results are on the page. The library is out of reach then.
+fn is_searching(reply: Reply) -> bool { reply.html.contains("data-event=\"closeSearch\"") }
+
+test "a game can be typed in by hand whatever became of the search" {
+    for (status, body) in [(200u32, "[$DOOM]"), (200, "[]"), (429, ""), (503, "")] {
+        let app = opened(.None)
+        let _ = look_for(mut app, "doom 64")
+        assert answered(mut app, body, status).html.contains("data-event=\"nameByHand\"")
+        assert send(mut app, .NameByHand).commands.contains(.Fill { id: "game-name", text: "doom 64" })
+    }
+}
+
+test "the search covers the library until it is closed, which empties the field" {
+    let app = found(DOOM)
+    let _ = add(mut app, "a1", "Hades")
+    let open = send(mut app, .AddFoundGame { id: "7351" })
+    assert is_searching(open)
+    assert open.html.contains(" inert")
+    let closed = press(mut app, "{\"type\":\"closeSearch\"}")?
+    assert !is_searching(closed)
+    assert !closed.html.contains(" inert")
+    assert closed.commands == [.Fill { id: "search-field", text: "" }, .Focus { id: "search-field" }]
+    // The same text is a new question afterwards.
+    assert look_for(mut app, "doom", "q2").commands == [.Search { request: "q2", text: "doom" }]
+}
+
+test "choosing a status leaves the search, also when that status is shown already" {
+    for status in ["playing", "want_to_play"] {
+        let app = opened(.None)
+        let _ = add(mut app, "a1", "Hades")
+        let _ = filter_by(mut app, "want_to_play")?
+        let _ = look_for(mut app, "doom")
+        let _ = answered(mut app, "[$DOOM]")
+        let reply = filter_by(mut app, status)?
+        assert !is_searching(reply)
+        assert reply.commands.contains(.Fill { id: "search-field", text: "" })
+    }
+}
+
+test "the invitation of an empty list leads to the search" {
+    let app = opened(.None)
+    assert press(mut app, "{\"type\":\"startSearch\"}")?.commands == [.Focus { id: "search-field" }]
 }
 
 test "the library works while the search does not" {

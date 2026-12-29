@@ -17,7 +17,7 @@
 #library [data-cover] button { display: block; height: 100%; width: 100%; -webkit-touch-callout: none; user-select: none; }
 #library [data-cover] button:focus-visible { outline-offset: 2px; }
 
-#library [data-cover] button, .card-cover, #results .cover, #shared-games .cover { aspect-ratio: 3 / 4; background: var(--slab); border-radius: var(--radius-cover); }
+#library [data-cover] button, .card-cover { aspect-ratio: 3 / 4; background: var(--slab); border-radius: var(--radius-cover); }
 .cover { border-radius: var(--radius-cover); display: block; height: 100%; object-fit: cover; width: 100%; }
 /* No image: the name is the poster. */
 span.cover { color: var(--text); font: 750 1rem/0.92 var(--font-name); font-stretch: 74%; overflow: hidden; overflow-wrap: anywhere; padding: 8%; text-align: start; }
@@ -43,16 +43,16 @@ span.cover { color: var(--text); font: 750 1rem/0.92 var(--font-name); font-stre
 .tools .status { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tools .rating { font-variant-numeric: tabular-nums; }
 .tools .remove { margin-inline-start: auto; }
-.tools > :is(.status, .remove) button, .tools > .status { min-height: 30px; }
-.tools .remove button { font-size: 0; height: 30px; position: relative; width: 28px; }
-.tools .remove button::before, .tools .remove button::after { background: currentColor; content: ""; height: 1.5px; inset: 50% 0 auto 16px; position: absolute; rotate: 45deg; }
-.tools .remove button::after { rotate: -45deg; }
+.tools > .status { min-height: 30px; }
+.tools .remove { flex: none; font-size: 0; height: 30px; position: relative; width: 28px; }
+.tools .remove::before, .tools .remove::after { background: currentColor; content: ""; height: 1.5px; inset: 50% 0 auto 16px; position: absolute; rotate: 45deg; }
+.tools .remove::after { rotate: -45deg; }
 @media (hover: hover) {
   .tools > :is(.status, .move, .remove) { opacity: 0; }
   li:is(:hover, :focus-within) .tools > :is(.status, .move, .remove) { opacity: 1; }
   .tools button:hover { color: var(--text); }
 }
-@media (pointer: coarse) { .tools { height: var(--touch); } .tools > .status, .tools .remove button { min-height: var(--touch); } .tools .move { height: var(--touch); width: 36px; } }
+@media (pointer: coarse) { .tools { height: var(--touch); } .tools > .status, .tools .remove { min-height: var(--touch); } .tools .move { height: var(--touch); width: 36px; } }
 @media (hover: none) { .tools .remove { display: none; } }
 
 /* A manual order: a cover is taken by itself or by this handle. */
@@ -73,17 +73,21 @@ main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; 
 .caption h2 { color: var(--ink); font-size: 1rem; }
 @media (hover: hover) {
   #library li:is(:hover, :has([data-cover] :focus-visible)) .caption {
-    background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 60%); clip-path: none; height: auto; inset: auto 0 0; padding: 6rem var(--gutter) var(--space-5); position: fixed; white-space: normal; width: auto;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 6rem); clip-path: none; height: auto; inset: auto 0 0; padding: 6rem var(--gutter) var(--space-5); position: fixed; white-space: normal; width: auto;
     h2 { font: 700 var(--size-name)/0.95 var(--font-name); overflow-wrap: anywhere; }
     p { font: 500 var(--size-text)/1.4 var(--font-text); display: flex; gap: 18px; margin-top: var(--space-2); }
   }
 }
 
 /* Nothing to show: the lamp is on, and there is no slide in it. */
-#empty-library { align-content: end; aspect-ratio: 3 / 2; background: radial-gradient(closest-side at 50% 45%, #fff, #e4e4e4 140%); border-radius: var(--radius-cover); color: var(--on-paper); display: grid; gap: var(--space-3); margin: 3vh var(--gutter) 14vh; max-height: 62vh; padding: var(--space-5); position: relative; width: min(46rem, 100% - 2 * var(--gutter)); z-index: var(--layer-wall); }
-#empty-library p:first-child { font: 750 var(--size-lead)/0.9 var(--font-name); font-stretch: 85%; max-width: 12ch; text-wrap: balance; }
-#empty-library p + p { max-width: 38ch; }
-#empty-library p:empty { display: none; }
+.empty { align-content: end; aspect-ratio: 3 / 2; background: radial-gradient(closest-side at 50% 45%, #fff, #e4e4e4 140%); border-radius: var(--radius-cover); color: var(--on-paper); display: grid; gap: var(--space-3); margin: 3vh var(--gutter) 14vh; max-height: 62vh; padding: var(--space-5); position: relative; width: min(46rem, 100% - 2 * var(--gutter)); z-index: var(--layer-wall); }
+.empty p:first-child { font: 750 var(--size-lead)/0.9 var(--font-name); font-stretch: 85%; max-width: 12ch; text-wrap: balance; }
+.empty p + p { max-width: 38ch; }
+.empty p:empty { display: none; }
+.empty div { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.empty .main-button { background: var(--on-paper); color: var(--text); }
+.empty div > :is(.file, form) :not(.main-button), .empty .file { font-weight: 650; line-height: var(--touch); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.empty :focus-visible { outline-color: var(--on-paper); }
 
 @media (max-width: 47.99em) {
   #library { --gap: 5px; }
@@ -91,5 +95,5 @@ main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; 
   #library:is([data-density=some], [data-density=many]) { --unit: 26vw; }
   #library[data-density=crowd] { --unit: 21vw; }
   #library:not([data-density=crowd]) { [data-size=medium] { --k: 1.3; } [data-size=large] { --k: 1.7; } }
-  #empty-library { aspect-ratio: 4 / 5; padding: var(--space-4); }
+  .empty { aspect-ratio: 4 / 5; padding: var(--space-4); }
 }

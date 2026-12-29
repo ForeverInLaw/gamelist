@@ -1,26 +1,46 @@
-/// The search field and what was found.
+/// The search field, and what was found, over the page.
 namespace client
 
 const SEARCH_FORM: str = "search-form"
 const SEARCH_FIELD: str = "search-field"
+/// As many as fit on a screen, more or less.
+priv const BLANKS: u64 = 12
 
-pub fn search_section(search: Search, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
+/// `list_name` and `known_name` are about `library`: what it is called, and what to say about a game that it has.
+pub fn search_section(search: Search, library: Library, list_name: str, known_name: str, failed_covers: Vec<str>) -> html.Html {
+    let open = search.is_open()
+    let panel = html.Attrs.new()
+    if open { panel = panel.flag("data-open").set("data-escape", "closeSearch") }
     html"""
-        <search id="search">
+        <search id="search" $panel>
             <form id="$SEARCH_FORM" data-event="search" data-autosend>
                 <label for="$SEARCH_FIELD">$SEARCH</label>
-                <input id="$SEARCH_FIELD" type="search" name="text" placeholder="$SEARCH_HINT" autocomplete="off" maxlength="100">
+                <input id="$SEARCH_FIELD" type="search" name="text" placeholder="$SEARCH_HINT" autocomplete="off" maxlength="100" enterkeyhint="search">
             </form>
-            <p id="search-status" aria-live="polite">${search.summary()}</p>
-            ${results(search.outcome, library, known_name, failed_covers)}
+            <div id="found">
+                <div id="found-head">
+                    <p id="search-status" aria-live="polite">${search.summary()}</p>
+                    ${if open { leave_controls(library, list_name) } else { html.Html.empty() }}
+                </div>
+                ${results(search, library, known_name, failed_covers)}
+            </div>
         </search>
         """
 }
 
+/// Where the added games go, and the way back there.
+priv fn leave_controls(library: Library, list_name: str) -> html.Html {
+    html"""
+        <p id="search-target" data-target><span data-number id="count-target">${library.entries.len()}</span> ${in_list(list_name)}</p>
+        <form data-event="closeSearch"><button>$CLOSE</button></form>
+        """
+}
+
 /// What to announce about the search.
-priv fn Search.summary(search: Search) -> str {
-    if search.waiting is .Some(_) { return SEARCHING }
-    match search.outcome {
+priv fn Search.summary(search: Search) -> str { if search.waiting is .Some(_) { SEARCHING } else { search.outcome.text() } }
+
+priv fn Outcome.text(outcome: Outcome) -> str {
+    match outcome {
         .Blank => ""
         .Found { games } => found_notice(games.len())
         .Busy => SEARCH_BUSY
@@ -28,40 +48,47 @@ priv fn Search.summary(search: Search) -> str {
     }
 }
 
-priv fn results(outcome: Outcome, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
-    match outcome {
-        .Blank => html.Html.empty()
-        .Found { games } => {
-            if games.is_empty() {
-                return html"""
-                    <form id="name-by-hand" data-event="nameByHand"><button>$NAME_BY_HAND</button></form>
-                    """
-            }
+/// The last games stay until others are found.
+priv fn results(search: Search, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
+    if search.outcome is .Found { games } {
+        if !games.is_empty() {
             let items = [result(game, library, known_name, failed_covers) for game in games]
-            html"""
-                <ul id="results" aria-label="$RESULTS">$items</ul>
+            return html"""
+                <ul id="results" class="posters" data-wall aria-label="$RESULTS">$items</ul>
+                <div id="not-found"><p>$NOT_FOUND</p>${name_by_hand_form(html.Attrs.new())}</div>
                 """
         }
-        .Busy | .Unavailable => html"""
-            <button id="search-again" form="$SEARCH_FORM">$TRY_AGAIN</button>
+    }
+    if search.waiting is .Some(_) {
+        return html"""
+            <ul id="results" class="posters" data-wall>${[blank_poster("blank-$at") for at in 0..BLANKS]}</ul>
             """
+    }
+    match search.outcome {
+        .Blank => html.Html.empty()
+        .Found { .. } => empty(search.outcome.text(), "", html"""
+            <div>${name_by_hand_form(html.Attrs.new().set("class", "main-button"))}</div>
+            """)
+        .Busy | .Unavailable => empty(search.outcome.text(), "", html"""
+            <div>
+                <button id="search-again" class="main-button" form="$SEARCH_FORM">$TRY_AGAIN</button>
+                ${name_by_hand_form(html.Attrs.new())}
+            </div>
+            """)
     }
 }
 
-/// `known_name` says where a game is that is in `library` already. The button stays when it is: it may have the focus.
+priv fn name_by_hand_form(button: html.Attrs) -> html.Html {
+    html"""
+        <form id="name-by-hand" data-event="nameByHand"><button $button>$NAME_BY_HAND</button></form>
+        """
+}
+
 priv fn result(game: Game, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
     let .Some(id) = game.id else { return html.Html.empty() }
     let known = library.get(catalog_entry(id)) is .Some(_)
-    let button = html.Attrs.new().set("name", "id").set("value", "$id").aria("label", add_label(game, known, known_name))
-    if known { button = button.aria("disabled", "true") }
-    html"""
-        <li id="found-$id">
-            ${cover(game, failed_covers, .Tile)}
-            <h2>${game.name}</h2>
-            ${details(game)}
-            <form data-event="addFoundGame">
-                <button id="add-$id" $button>${if known { known_name } else { ADD }}</button>
-            </form>
-        </li>
+    let action = html"""
+        <form data-event="addFoundGame">${add_button("add-$id", "id", "$id", game, known, known_name)}</form>
         """
+    poster("found-$id", game, "", action, known, failed_covers)
 }

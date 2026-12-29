@@ -13,21 +13,22 @@ pub fn shared_button(at: u64) -> str { "add-shared-$at" }
 pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
     match shared {
         .Unreadable(reason) => html"""
-            ${alert(if reason == .Newer { NEWER_LINK } else { DAMAGED_LINK })}
-            ${way_home()}
+            <div class="notice">
+                ${alert(if reason == .Newer { NEWER_LINK } else { DAMAGED_LINK })}
+                ${way_home(html.Html.empty())}
+            </div>
             """
         .Open(list) => html"""
             <section id="$SHARED" aria-labelledby="shared-name">
                 <header>
                     <p>$SHARED_WITH_YOU</p>
                     <h2 id="shared-name">${if list.name.is_empty() { SHARED_LIBRARY.clone() } else { list.name.clone() }}</h2>
-                    ${way_home()}
+                    ${if blocked { html.Html.empty() } else { add_all_form(list, library) }}
                 </header>
                 ${if blocked { alert(SHARED_BLOCKED) } else { html.Html.empty() }}
                 <p id="shared-status" aria-live="polite">${list.summary()}</p>
                 ${retry_form(list.failure)}
-                ${if blocked { html.Html.empty() } else { add_all_form(list, library) }}
-                <ul id="shared-games" aria-label="$SHARED_GAMES">
+                <ul id="shared-games" class="posters" data-wall aria-label="$SHARED_GAMES">
                     ${[shared_tile(list.games[at], at, library, blocked, failed_covers) for at in 0..list.games.len()]}
                 </ul>
             </section>
@@ -35,10 +36,19 @@ pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_cover
     }
 }
 
+/// The way home over an open list, with the number of the visitor's own games: that is where the added ones go.
+pub fn own_library(shared: Shared, library: Library, blocked: bool) -> html.Html {
+    if shared is .Unreadable(_) { return html.Html.empty() }
+    if blocked { return way_home(html.Html.empty()) }
+    way_home(html"""
+        <span data-number id="count-own">${library.entries.len()}</span>
+        """)
+}
+
 /// A link, because the visitor's own list is another address: going back leads here again.
-priv fn way_home() -> html.Html {
+priv fn way_home(count: html.Html) -> html.Html {
     html"""
-        <a id="leave-shared" href="#">$GO_HOME</a>
+        <a id="leave-shared" href="#" data-target>$GO_HOME $count</a>
         """
 }
 
@@ -54,7 +64,7 @@ priv fn SharedList.summary(list: SharedList) -> str {
 priv fn retry_form(failure: Outcome) -> html.Html {
     if failure == .Blank { return html.Html.empty() }
     html"""
-        <form data-event="retryShared"><button>$TRY_AGAIN</button></form>
+        <form data-event="retryShared"><button class="main-button">$TRY_AGAIN</button></form>
         """
 }
 
@@ -63,37 +73,27 @@ priv fn add_all_form(list: SharedList, library: Library) -> html.Html {
     let count = list.missing(library).len()
     if count == 0 || list.waiting is .Some(_) { return html.Html.empty() }
     html"""
-        <form data-event="addAllShared"><button id="$ADD_ALL_SHARED">${add_missing(count)}</button></form>
+        <form data-event="addAllShared"><button id="$ADD_ALL_SHARED" class="main-button">${add_missing(count)}</button></form>
         """
 }
 
 priv fn shared_tile(shared: SharedGame, at: u64, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
+    let id = "shared-$at"
+    if shared.found is .Sought(_) { return blank_poster(id) }
     let .Known(game) = shared.found else { return html.Html.empty() }
+    let opinion = status_name(shared.status)
+    if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
+    let known = !blocked && library.knows(game)
+    let action = html.Html.empty()
+    if !blocked {
+        action = html"""
+            <form data-event="addShared">${add_button(shared_button(at), "place", "$at", game, known, IN_LIBRARY)}</form>
+            """
+    }
     // The author of the link chose this address, and the site behind it would learn who opened the link.
     let shown = game.clone()
     if game.id is .None { shown.cover = .None }
-    let opinion = status_name(shared.status)
-    if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
-    html"""
-        <li id="shared-$at" data-status="${shared.status.key()}">
-            ${cover(shown, failed_covers, .Tile)}
-            <h3>${game.name}</h3>
-            ${details(game)}
-            <p>$opinion</p>
-            ${if blocked { html.Html.empty() } else { add_shared_form(game, at, library.knows(game)) }}
-        </li>
-        """
-}
-
-/// The button stays when the game is added: it has the focus.
-priv fn add_shared_form(game: Game, at: u64, known: bool) -> html.Html {
-    let button = html.Attrs.new().set("name", "place").set("value", "$at").aria("label", add_label(game, known, IN_LIBRARY))
-    if known { button = button.aria("disabled", "true") }
-    html"""
-        <form data-event="addShared">
-            <button id="${shared_button(at)}" $button>${if known { IN_LIBRARY } else { ADD }}</button>
-        </form>
-        """
+    poster(id, shown, opinion, action, known, failed_covers)
 }
 
 /// Copies the link to the list on the page.

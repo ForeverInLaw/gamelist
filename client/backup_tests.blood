@@ -9,7 +9,33 @@ fn offer(mut app: App, text: str) -> Reply { send(mut app, .BackupRead { name: "
 
 fn load(mut app: App, text: str, move how: Event) -> Reply {
     let _ = offer(mut app, text)
-    send(mut app, how)
+    go_through(mut app, how)
+}
+
+/// The visitor's choice, and the work itself once the page has said that it goes on.
+fn go_through(mut app: App, move how: Event) -> Reply {
+    let _ = send(mut app, how)
+    send(mut app, .Painted)
+}
+
+test "the page says that a backup is being loaded before the work stops it" {
+    let app = library_of(["Fez"])
+    let _ = press(mut app, "{\"type\":\"backupChosen\",\"size\":900}")?
+    assert send(mut app, .ShowAll).html.contains("Reading the file")
+    for way in [Event.MergeBackup, Event.ReplaceWithBackup] {
+        let _ = offer(mut app, file_with(entry_named("c1", "Three")))
+        let waiting = send(mut app, way.clone())
+        assert waiting.commands == [.WaitForPaint]
+        assert waiting.html.contains("Loading the backup")
+        assert !waiting.html.contains("Three")
+        // A second press on a slow page.
+        assert send(mut app, way.clone()).commands.is_empty()
+        let loaded = press(mut app, "{\"type\":\"painted\"}")?
+        assert loaded.html.contains("Three")
+        assert !loaded.html.contains("Loading the backup")
+        assert send(mut app, .Painted).commands.is_empty()
+        let _ = send(mut app, .UndoRemove)
+    }
 }
 
 /// Games with a status, a rating, notes and playlists, all in orders of their own.
@@ -309,7 +335,7 @@ fn refusal(mut app: App, text: str) -> str fails { std.NotFound } {
     let reply = offer(mut app, text)
     assert !is_saving(reply)
     assert shown(reply) == before
-    assert !reply.html.contains("backup-offer")
+    assert !reply.html.contains("load-backup")
     assert send(mut app, .ReplaceWithBackup).commands.is_empty()
     part(reply.html, "<p role=\"alert\">", "</p>")?
 }
@@ -341,7 +367,7 @@ test "a file that is damaged or is not a backup is refused, and the list stays" 
 test "a file that is too large is not read, and one with too many games is refused" {
     let app = opened(.None)
     let reply = press(mut app, "{\"type\":\"backupChosen\",\"size\":16000001}")?
-    assert reply.commands.is_empty()
+    assert reply.commands == [.Focus { id: "cancel-backup" }]
     assert reply.html.contains("too large")
     assert send(mut app, .BackupRead { name: "x", text: .None }).html.contains("could not be opened")
 
@@ -356,7 +382,7 @@ test "what a backup says is shown as text, and only web covers are loaded" {
         let entry = "{\"id\":\"c1\",\"game\":{\"name\":\"$name\",\"platforms\":[\"$name\"],\"genres\":[\"$name\"],\"cover\":\"$link\"},\"added_at\":5,\"note\":\"</textarea>$name\"}"
         let file = "{\"schema\":8,\"entries\":[$entry],\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":1,\"text\":\"$name\"}}}}"
         let offered = send(mut app, .BackupRead { name: name.clone(), text: .Some(file) })
-        let loaded = send(mut app, .ReplaceWithBackup)
+        let loaded = go_through(mut app, .ReplaceWithBackup)
         let card = open_card(mut app, "c1")?
         let list = open_playlist(mut app, "p1")?
         for reply in [offered, loaded.clone(), card, list] { assert !reply.html.contains("<img") }
@@ -410,10 +436,10 @@ test "a backup loads in place of damaged data, which the visitor gets as a file,
     let offered = offer(mut app, file)
     assert offered.html.contains("5 games and 2 playlists")
     assert !is_saving(offered)
-    let loaded = send(mut app, .ReplaceWithBackup)
+    let loaded = go_through(mut app, .ReplaceWithBackup)
     assert loaded.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
     assert everything_in(saved_document(loaded)?)? == everything(mut source)?
-    assert loaded.html.contains("by-hand")
+    assert loaded.html.contains("list-head")
 
     let undone = send(mut app, .UndoRemove)
     assert saved_document(undone)? == DAMAGED
@@ -478,6 +504,6 @@ test "a shared list has no backup of its own, and a file chosen before it opened
     assert !send(mut app, .AddressChanged { fragment: FRIENDS }).html.contains("backup")
     let _ = offer(mut app, file)
     let home = send(mut app, .AddressChanged { fragment: "" })
-    assert home.html.contains("id=\"backup\"")
+    assert home.html.contains("id=\"backup-file\"")
     assert !home.html.contains("backup-offer")
 }

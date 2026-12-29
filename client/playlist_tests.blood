@@ -32,7 +32,7 @@ test "a new playlist opens, is empty and says what to do, and leaves the library
     assert reply.html.contains("This playlist is empty")
     assert !reply.html.contains("<ul id=\"library\"")
     assert reply.html.contains("Created Co-op with friends")
-    assert reply.commands.contains(.Focus { id: "open-playlist-p1" })
+    assert reply.commands.contains(.Focus { id: "lists-toggle" })
     assert shown(show_library(mut app)?) == "a1"
     assert playlists(show_library(mut app)?) == "Co-op with friends 0"
 }
@@ -82,13 +82,13 @@ test "an open playlist is renamed, starting from the name it has" {
     let reply = rename(mut app, "p1", "co-op")
     assert playlists(reply) == "[co-op 0]"
     assert !reply.html.contains("renamePlaylist")
-    assert reply.commands[1..] == [.Focus { id: "rename-playlist" }]
+    assert reply.commands[1..] == [.Focus { id: "lists-toggle" }]
     assert playlists(show_library(mut opened(.Some(saved_document(reply)?)))?) == "co-op 0"
 
     let _ = send(mut app, .StartRename)
     let cancelled = press(mut app, "{\"type\":\"cancelRename\"}")?
     assert !cancelled.html.contains("renamePlaylist")
-    assert cancelled.commands == [.Focus { id: "rename-playlist" }]
+    assert cancelled.commands == [.Focus { id: "lists-toggle" }]
 }
 
 test "a deleted playlist goes at once, its games stay, and undo brings all of it back" {
@@ -108,7 +108,7 @@ test "a deleted playlist goes at once, its games stay, and undo brings all of it
     let undone = send(mut app, .UndoRemove)
     assert playlists(undone) == "Co-op 0, [Solo 2]"
     assert shown(undone) == "b2 b1"
-    assert undone.commands[1..] == [.Focus { id: "open-playlist-p2" }]
+    assert undone.commands[1..] == [.Focus { id: "lists-toggle" }]
 }
 
 test "the name of a deleted playlist does not stay in the browser for good" {
@@ -201,6 +201,8 @@ test "a found game that is in the library but not in the open playlist can be ad
     let reply = create(mut app, "p1", "Co-op")
     assert !result_of(reply, 7351)?.contains("aria-disabled")
     let _ = filter_by(mut app, "playing")?
+    let _ = look_for(mut app, "doom", "q2")
+    let _ = answered(mut app, "[$DOOM]", 200, "q2")
     let added = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
     assert result_of(added, 7351)?.contains("In playlist")
     assert tile_of(added, "catalog-7351")?.contains("data-status=\"completed\"")

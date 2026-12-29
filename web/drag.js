@@ -26,8 +26,6 @@ export function dragIn(list, onRelease) {
     delay: 200,
     delayOnTouchOnly: true,
     touchStartThreshold: 5,
-    filter: "[popover]",
-    preventOnFilter: false,
     onStart: () => { dragged = true; },
     onUpdate: ({ item, oldIndex, newIndex }) => {
       const [side, target] = newIndex > oldIndex ? ["after", item.previousElementSibling] : ["before", item.nextElementSibling];

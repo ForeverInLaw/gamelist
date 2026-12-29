@@ -2,9 +2,12 @@
 namespace client
 
 /// Where a cover is shown.
-@derive(Copy, Eq, Show)
+@derive(Eq, Show)
 pub enum CoverPlace {
-    Tile
+    /// One of many, about this wide: a value for `sizes`. Measuring each image instead, with `auto`, makes the browser
+    /// lay out the whole page once for every tile that comes or moves. Images wider than `largest` are not offered, since
+    /// with hundreds of covers each address makes the page longer.
+    Small { width: str, largest: u32 }
     Card
 }
 
@@ -29,15 +32,17 @@ pub fn cover(game: Game, failed_covers: Vec<str>, place: CoverPlace) -> html.Htm
 /// other image neither is known, and asking to read it could keep it from being shown at all.
 priv fn sources(url: str, place: CoverPlace) -> html.Attrs {
     let attrs = html.Attrs.new()
-    if place == .Tile { attrs = attrs.set("loading", "lazy") }
+    if place is .Small { .. } { attrs = attrs.set("loading", "lazy") }
     let image = url.strip_prefix(CATALOG_COVER) ?? return attrs
     let widths: [(str, u32); 4] = [("t_cover_big", 264), ("t_cover_big_2x", 528), ("t_1080p", 811), ("t_720p_2x", 1081)]
     let set = html.Srcset.new()
+    let largest = if place is .Small { largest, .. } { largest } else { 1081 }
     for (size, width) in widths {
+        if width > largest { break }
         set = set.width(html.Url.parse("$CATALOG_IMAGES$size/$image") ?? html.Url.invalid(), width)
     }
     let shown = match place {
-        .Tile => "auto, (max-width: 47.99em) 45vw, 20vw"
+        .Small { width, .. } => width.clone()
         .Card => "(min-aspect-ratio: 6/5) 75vh, 100vw"
     }
     attrs.set("crossorigin", "anonymous").srcset(set).set("sizes", shown)

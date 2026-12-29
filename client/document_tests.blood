@@ -60,7 +60,7 @@ test "documents of older versions open with nothing lost and are saved as curren
         ("{\"schema\":3,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5,\"status\":\"playing\"}]}", "data-status=\"playing\""),
         (r#"{"schema":4,"entries":[{"id":"a1","game":{"name":"Hades","year":2020,"platforms":["PC"]},"added_at":5,"status":"on_hold"}],"changed":{"a1":7,"a0":6}}"#, "data-status=\"on_hold\""),
         (r#"{"schema":5,"entries":[{"id":"a1","game":{"name":"Hades","year":2020},"added_at":5,"status":"completed","rating":9,"note":"n"}],"changed":{"a1":7}}"#, "class=\"rating\""),
-        (r#"{"schema":7,"entries":[{"id":"a1","game":{"name":"Hades"},"added_at":5}],"changed":{"a1":7},"order":{"choice":{"at":3,"sort":"manual"},"places":{"a1":{"at":5,"rank":-65536}}}}"#, "data-event=\"moveGame\""),
+        (r#"{"schema":7,"entries":[{"id":"a1","game":{"name":"Hades"},"added_at":5}],"changed":{"a1":7},"order":{"choice":{"at":3,"sort":"manual"},"places":{"a1":{"at":5,"rank":-65536}}}}"#, "popovertarget=\"moves\""),
     ]
     for (old, details) in cases {
         let app = App.new()

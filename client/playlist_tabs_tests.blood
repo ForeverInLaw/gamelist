@@ -100,7 +100,7 @@ test "an open playlist that another tab deletes gives way to the library and say
     assert shown(reply) == "a3 a2 a1"
     assert reply.html.contains("Co-op was deleted in another tab")
     // The field that had the focus is gone.
-    assert reply.commands == [.Focus { id: "show-library" }]
+    assert reply.commands == [.Focus { id: "lists-toggle" }]
     assert reply.html.contains("id=\"show-library\" aria-pressed=\"true\"")
     // The next one does not open as if it were being renamed.
     let _ = create(mut two, "p2", "Solo")

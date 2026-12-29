@@ -1,7 +1,7 @@
-// Moves the covers of the library from where they were to where an update of the page has put them, and
+// Moves the covers of a list marked `data-wall` from where they were to where an update of the page has put them, and
 // reports which of them give light. It reads places from the page and never decides on an order.
 import { EASE_OUT, isCalm } from "./calm.js";
-import { fadeAway } from "./ghosts.js";
+import { fadeAway, sendTo } from "./ghosts.js";
 import { NEUTRAL, paletteNow, paletteOf } from "./palette.js";
 import { Spring } from "./spring.js";
 
@@ -10,8 +10,10 @@ const APPEAR = { duration: 250, easing: EASE_OUT, fill: "backwards" };
 const LONGEST_WAIT = 140;       // ms until the last cover of a new view starts to appear
 const LONGEST_FIRST_WAIT = 450; // the same when the page opens
 
-// The copy that hangs on the pointer during a drag is not one of them.
-const tiles = () => document.querySelectorAll("#library > li:not(.sortable-drag)");
+const TILE = "[data-wall] > li";
+// The copy that hangs on the pointer during a drag is not one of them, nor is a list that something covers.
+const tiles = () => [...document.querySelectorAll("[data-wall]")].filter((list) => !list.closest("[inert]"))
+  .flatMap((list) => [...list.children].filter((tile) => !tile.matches(".sortable-drag")));
 const coverOf = (tile) => tile.querySelector("[data-cover]");
 const isInSight = ({ top, bottom }) => bottom > 0 && top < innerHeight;
 
@@ -26,10 +28,10 @@ export class Wall {
 
     root.addEventListener("load", ({ target }) => this.loaded(target), true);
     root.addEventListener("pointerover", ({ target, pointerType }) => {
-      if (pointerType === "mouse") this.point(target.closest("#library > li"));
+      if (pointerType === "mouse") this.point(target.closest(TILE));
     });
     root.addEventListener("pointerleave", () => this.point(null));
-    root.addEventListener("focusin", ({ target }) => target.matches(":focus-visible") && this.point(target.closest("#library > li")));
+    root.addEventListener("focusin", ({ target }) => target.matches(":focus-visible") && this.point(target.closest(TILE)));
     for (const type of ["pointerup", "touchend"]) document.addEventListener(type, () => this.letGo(), true);
     root.addEventListener("focusout", ({ relatedTarget }) => relatedTarget || this.point(null));
   }
@@ -42,7 +44,7 @@ export class Wall {
     for (const tile of tiles()) {
       // As it is on the screen, in the middle of a movement too.
       const rect = coverOf(tile).getBoundingClientRect();
-      this.places.set(tile.id, { tile, look: lookOf(tile), rect: isInSight(rect) ? rect : undefined });
+      this.places.set(tile.id, { tile, look: lookOf(tile), known: isKnown(tile), rect: isInSight(rect) ? rect : undefined });
     }
     const released = this.released && this.places.get(this.released.id);
     if (released) released.rect = this.released.rect;
@@ -73,23 +75,26 @@ export class Wall {
    * comes back from its card.
    */
   after({ covered, landing }) {
-    const now = [...tiles()];
+    const now = tiles();
     for (const tile of now) this.running.get(tile)?.cancel();
     const rects = now.map((tile) => coverOf(tile).getBoundingClientRect());
     const origin = rects[0];
+    const taken = [];
     now.forEach((tile, i) => {
       const before = this.places.get(tile.id);
       this.places.delete(tile.id);
       if (!before) this.watch([tile]);
       else if (before.look !== lookOf(tile)) this.flash(tile);
+      if (before && !before.known && isKnown(tile) && isInSight(rects[i])) taken.push([coverOf(tile).querySelector(".cover"), rects[i]]);
       if (covered) return;
       if (landing?.id === tile.id) this.land(tile, landing, rects[i]);
       else this.place(tile, before, rects[i], origin);
     });
+    sendTo(document.querySelector("[data-target]"), taken);
     for (const [, { tile, rect }] of this.places) this.drop(tile, covered ? undefined : rect);
     this.places.clear();
     if (now.length > 0) this.isFirst = false;
-    if (this.pointed && !this.pointed.isConnected) this.point(null);
+    if (this.pointed && (!this.pointed.isConnected || this.pointed.closest("[inert]"))) this.point(null);
     this.light.wake(MOVE.duration);
   }
 
@@ -138,7 +143,8 @@ export class Wall {
     this.sight.unobserve(tile);
     this.lamps.delete(tile);
     this.isTinted = false;
-    if (rect && !tile.hasAttribute("data-motion-away")) fadeAway(tile.querySelector(".cover"), rect);
+    // One that is still on the page is only covered.
+    if (rect && !tile.isConnected && !tile.hasAttribute("data-motion-away")) fadeAway(tile.querySelector(".cover"), rect);
   }
 
   /* Light */
@@ -155,7 +161,7 @@ export class Wall {
   }
 
   loaded(image) {
-    const tile = image.closest?.("#library > li");
+    const tile = image.closest?.(TILE);
     if (!tile) return;
     // A larger version of an image that is there already just takes its place.
     if (!this.shown.has(image)) image.animate({ opacity: 0, offset: 0 }, APPEAR);
@@ -212,10 +218,10 @@ export class Wall {
   point(tile, again = false) {
     const next = tile ?? null;
     if (next === this.pointed && !again) return;
-    const list = document.getElementById("library");
     this.pointed?.removeAttribute("data-motion-lit");
+    this.pointed?.parentElement?.removeAttribute("data-motion-shade");
     this.pointed = next;
-    list?.toggleAttribute("data-motion-shade", Boolean(next));
+    next?.parentElement.setAttribute("data-motion-shade", "");
     if (!next) {
       this.light.unpoint();
       return;
@@ -229,6 +235,7 @@ export class Wall {
 }
 
 /** What the page says about a game with attributes; the text does not count. */
-const lookOf = ({ dataset }) => `${dataset.status} ${dataset.size}`;
+const lookOf = ({ dataset }) => `${dataset.status} ${dataset.size} ${"known" in dataset}`;
+const isKnown = ({ dataset }) => "known" in dataset;
 /** How brightly a cover lights the wall is a matter of style. */
 const shineOf = (tile) => Number(getComputedStyle(tile).getPropertyValue("--shine")) || 0;

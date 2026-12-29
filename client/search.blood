@@ -24,6 +24,22 @@ pub enum Outcome {
 /// Fewer characters match almost everything.
 const SHORTEST_SEARCH: u64 = 2
 
+/// Whether the page shows the search in place of the list.
+pub fn Search.is_open(search: Search) -> bool { search.waiting is .Some(_) || search.outcome != .Blank }
+
+/// Goes back to the list. The next search starts from an empty field.
+fn App.leave_search(mut app: App) -> Vec<Command> {
+    if !app.search.is_open() { return [] }
+    app.search = Search {}
+    [.Fill { id: SEARCH_FIELD, text: "" }]
+}
+
+fn App.close_search(mut app: App) -> Vec<Command> {
+    let commands = app.leave_search()
+    commands.push(.Focus { id: SEARCH_FIELD })
+    commands
+}
+
 fn App.search_for(mut app: App, typed: str, context: Context) -> Vec<Command> {
     let text = typed.trim()
     let repeated = text == app.search.text
@@ -82,8 +98,12 @@ fn App.add_found(mut app: App, id: str, context: Context) -> Vec<Command> {
     []
 }
 
-/// Goes on in the manual form with the text that found nothing.
+/// Goes on in the manual form with the text that did not find the game.
 fn App.name_by_hand(mut app: App) -> Vec<Command> {
+    let text = app.search.text.clone()
+    let commands = app.leave_search()
     app.manual_open = true
-    [.Fill { id: NAME_FIELD, text: app.search.text.clone() }, .Focus { id: NAME_FIELD }]
+    commands.push(.Fill { id: NAME_FIELD, text })
+    commands.push(.Focus { id: NAME_FIELD })
+    commands
 }

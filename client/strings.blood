@@ -20,12 +20,14 @@ const STARTED_OVER: str = "The damaged list was replaced"
 
 // The backup
 const BACKUP: str = "Backup"
-const KEPT_HERE: str = "Your list is kept only in this browser. Download a backup to keep it safe or to move it to another device."
+const KEPT_HERE: str = "Your list is kept only in this browser."
 const DOWNLOAD_BACKUP: str = "Download backup"
 const LOAD_BACKUP: str = "Load backup"
 const LOAD: str = "Load"
 const MERGE: str = "Merge with your list"
 const REPLACE: str = "Replace your list"
+const READING_FILE: str = "Reading the file…"
+const LOADING_BACKUP: str = "Loading the backup…"
 const BACKUP_LOADED: str = "Backup loaded"
 const NOTHING_TO_LOAD: str = "Your list already has everything in this backup"
 const BACKUP_TOO_LARGE: str = "This file is too large to be a backup of a list. Your list has not changed."
@@ -51,7 +53,10 @@ const SEARCH_UNAVAILABLE: str = "Search is unavailable right now"
 const RESULTS: str = "Search results"
 const ADD: str = "Add"
 const IN_LIBRARY: str = "In library"
-const NAME_BY_HAND: str = "Add it yourself"
+const NOT_FOUND: str = "Not the game you meant?"
+const NAME_BY_HAND: str = "Add it by hand"
+
+fn in_list(name: str) -> str { "in $name" }
 
 fn found_notice(count: u64) -> str {
     match count {
@@ -88,6 +93,8 @@ const UNDO: str = "Undo"
 // The order of the library
 const SORT: str = "Sort by"
 
+fn sort_label(name: str) -> str { "$SORT: $name" }
+
 fn sort_name(sort: Sort) -> str {
     match sort {
         .Recent => "Recently added"
@@ -111,8 +118,17 @@ fn step_name(step: Step) -> str {
 fn move_label(name: str) -> str { "Move $name" }
 fn placed_notice(name: str, place: u64, count: u64) -> str { "$name is now $place of $count" }
 
+// The list on the page
+const MORE: str = "More"
+
+fn more_label(list: str) -> str { "$MORE for $list" }
+
 // Playlists
 const PLAYLISTS: str = "Playlists"
+const ADD_TO_PLAYLIST: str = "Add to a playlist"
+
+fn in_playlists(names: Vec<str>) -> str { if names.is_empty() { ADD_TO_PLAYLIST.clone() } else { "In ${std.text.join(names, ", ")}" } }
+
 const EMPTY_PLAYLIST: str = "This playlist is empty"
 const EMPTY_PLAYLIST_HINT: str = "Find a game for it, or open one in your library and choose its playlists."
 const NEW_PLAYLIST_NAME: str = "New playlist"
@@ -207,7 +223,6 @@ fn empty_status(status: Status) -> str {
 }
 
 fn status_label(name: str, status: Status) -> str { "Status of $name: ${status_name(status)}" }
-fn status_choice_label(name: str) -> str { "Status of $name" }
 fn moved_notice(name: str, status: Status) -> str { "Moved $name to ${status_name(status)}" }
 
 fn open_label(name: str) -> str { "Open $name" }

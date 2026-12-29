@@ -3,14 +3,19 @@ namespace client
 const VALUES: [str; 5] = ["want_to_play", "playing", "completed", "on_hold", "dropped"]
 const NAMES: [str; 5] = ["Want to play", "Playing", "Completed", "On hold", "Dropped"]
 
-/// Which statuses the tile marks as the current one.
-fn chosen(tile: str) -> Vec<str> { [v.clone() for v in VALUES if tile.contains("value=\"$v\" aria-pressed=\"true\"")] }
+/// Which statuses are marked as the current one in the menu that the tile opens.
+fn chosen(reply: Reply, id: str) -> str fails { std.NotFound } {
+    let tile = tile_of(reply, id)?
+    let from = tile.find("popovertarget=\"")? + 15
+    let menu = part(reply.html, "<div id=\"${tile[from..tile.find_from("\"", from)?]}\"", "</div>")?
+    std.text.join([v.clone() for v in VALUES if menu.contains("value=\"$v\" aria-pressed=\"true\"")], ",")
+}
 
 test "a new game is one to play" {
     let app = opened(.None)
-    let tile = tile_of(add(mut app, "a1", "Hades"), "a1")?
-    assert tile.contains("data-status=\"want_to_play\"")
-    assert std.text.join(chosen(tile), ",") == "want_to_play"
+    let reply = add(mut app, "a1", "Hades")
+    assert tile_of(reply, "a1")?.contains("data-status=\"want_to_play\"")
+    assert chosen(reply, "a1")? == "want_to_play"
 }
 
 test "a game takes any status from its tile, always exactly one, and keeps it" {
@@ -22,10 +27,11 @@ test "a game takes any status from its tile, always exactly one, and keeps it" {
         let reply = set_status(mut app, "a1", value)?
         let next_visit = App.new()
         let again = send(mut next_visit, .Opened { stored: .Some(saved_document(reply)?) })
-        for tile in [tile_of(reply, "a1")?, tile_of(again, "a1")?] {
+        for page in [reply.clone(), again] {
+            let tile = tile_of(page, "a1")?
             assert tile.contains("data-status=\"$value\"")
             assert tile.contains("aria-label=\"Status of Hades: ${NAMES[i]}\"")
-            assert std.text.join(chosen(tile), ",") == value
+            assert chosen(page, "a1")? == value
         }
         assert tile_of(reply, "a2")?.contains("data-status=\"want_to_play\"")
         assert reply.html.contains("Moved Hades to ${NAMES[i]}")
@@ -36,8 +42,7 @@ test "games saved before there were statuses are ones to play" {
     for stored in ["{\"schema\":1,\"entries\":[{\"id\":\"a1\",\"name\":\"Hades\"}]}",
                    "{\"schema\":2,\"entries\":[{\"id\":\"a1\",\"game\":{\"name\":\"Hades\"},\"added_at\":5}]}"] {
         let app = App.new()
-        let tile = tile_of(send(mut app, .Opened { stored: .Some(stored.clone()) }), "a1")?
-        assert std.text.join(chosen(tile), ",") == "want_to_play"
+        assert chosen(send(mut app, .Opened { stored: .Some(stored.clone()) }), "a1")? == "want_to_play"
     }
 }
 

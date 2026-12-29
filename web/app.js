@@ -59,10 +59,9 @@ function render(html, isNewView = false) {
   shown = kept ? undefined : html;
   cancelAnimationFrame(late);
   // In a document of its own: what enters this one starts to load its images, even if it never gets to the page.
-  const page = new DOMParser().parseFromString(html, "text/html");
-  const next = page.importNode(root);
-  next.append(...page.body.childNodes);
-  page.body.append(next);
+  // Parsed inside a copy of the root, because moving thousands of elements into one takes as long as parsing them.
+  const [opening, closing] = root.cloneNode().outerHTML.split(/(?=<\/)/);
+  const next = new DOMParser().parseFromString(opening + html + closing, "text/html").body.firstElementChild;
   if (isNewView) showLater([...next.querySelectorAll("#library > li")].slice(FIRST_SCREEN));
   // Elements keep their identity by `id`.
   Idiomorph.morph(root, next, {
@@ -71,6 +70,8 @@ function render(html, isNewView = false) {
       beforeAttributeUpdated: (name, element, change) => {
         if (motion.owns(name)) return false;
         if (kept && element.form === kept) return false;
+        // Set by `aim`.
+        if (name === "aria-labelledby" && element.popover) return false;
         // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
         // Whether a dialog is `open` is the browser's business.
         return !(change === "remove" && (name === "value" || name === "open"));
@@ -78,7 +79,7 @@ function render(html, isNewView = false) {
       // Most of the page stays the same. Skipping those parts whole keeps a large library quick.
       beforeNodeMorphed: (element, next) => {
         if (element.isEqualNode(next)) return false;
-        if (element.id !== "library") return true;
+        if (!element.matches?.("[data-wall]")) return true;
         exchangeTiles(element, next);
         return !element.isEqualNode(next);
       },
@@ -91,30 +92,63 @@ function render(html, isNewView = false) {
 function showLater(tiles) {
   if (tiles.length === 0) return;
   for (const tile of tiles) tile.remove();
-  // A frame is painted between the two.
-  late = requestAnimationFrame(() => {
-    late = requestAnimationFrame(() => {
-      document.getElementById("library").append(...tiles);
-      motion.watch(tiles);
-    });
-  });
+  let shown = 0;
+  // Each time as many as there are already, so that no frame has to wait for all of them.
+  const more = () => {
+    const part = tiles.slice(shown, shown + FIRST_SCREEN + shown);
+    shown += part.length;
+    document.getElementById("library").append(...part);
+    motion.watch(part);
+    if (shown < tiles.length) late = requestAnimationFrame(more);
+  };
+  // A frame is painted before the first of them.
+  late = requestAnimationFrame(() => { late = requestAnimationFrame(more); });
 }
 
 /**
- * Takes out the tiles that `next` lacks and puts in those that only it has. Idiomorph would look for each new tile
- * among all old ones and import it, which takes many seconds when a backup exchanges thousands: `importNode` needs
- * 2 ms for a tile in Chromium, `cloneNode` a hundredth of that.
+ * Makes the tiles of a list those of `next`, in its order; what is in them follows later. Idiomorph would look for each
+ * new tile among all old ones and import it, which takes many seconds when a backup exchanges thousands: `importNode`
+ * needs 2 ms for a tile in Chromium, `cloneNode` a hundredth of that.
  */
 function exchangeTiles(list, next) {
   const tiles = new Map([...list.children].map((tile) => [tile.id, tile]));
-  const wanted = new Set([...next.children].map((tile) => tile.id));
-  for (const [id, tile] of tiles) if (!wanted.has(id)) tile.remove();
-  let place = list.firstElementChild;
-  for (const tile of next.children) {
-    const known = tiles.get(tile.id);
-    if (known) place = known.nextElementSibling;
-    else list.insertBefore(tile.cloneNode(true), place);
+  const wanted = [...next.children].map((tile) => tiles.get(tile.id) ?? tile.cloneNode(true));
+  const staying = new Set(wanted);
+  for (const tile of tiles.values()) if (!staying.has(tile)) tile.remove();
+  const settled = longestRun(wanted, new Map([...list.children].map((tile, at) => [tile, at])));
+  const focused = document.activeElement;
+  let place = null;
+  for (const tile of wanted.reverse()) {
+    if (!settled.has(tile)) {
+      // A tile that is moved keeps the focus and what it plays, where the browser can do that.
+      if (tile.isConnected && list.moveBefore) list.moveBefore(tile, place);
+      else list.insertBefore(tile, place);
+    }
+    place = tile;
   }
+  if (list.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+}
+
+/** The most tiles that can stay where they are: `places` says where each one is now, and new ones are not in it. */
+function longestRun(tiles, places) {
+  // `ends[n]` ends the run of n + 1 tiles whose last place is the first possible.
+  const ends = [];
+  const before = new Map();
+  for (const tile of tiles) {
+    const place = places.get(tile);
+    if (place === undefined) continue;
+    let [from, to] = [0, ends.length];
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (places.get(ends[middle]) < place) from = middle + 1;
+      else to = middle;
+    }
+    before.set(tile, ends[from - 1]);
+    ends[from] = tile;
+  }
+  const run = new Set();
+  for (let tile = ends.at(-1); tile; tile = before.get(tile)) run.add(tile);
+  return run;
 }
 
 /** A tile was let go; `drop` is the event if it is in another place now. */
@@ -199,9 +233,27 @@ root.addEventListener("submit", (submit) => {
   if (!submit.target.dataset.event) return;
   submit.preventDefault();
   // A choice closes its popover. The focus returns to the button that opened it, before the page changes.
-  submit.submitter?.closest("[popover]")?.hidePopover();
+  // One marked `data-stay` leaves that to a command.
+  if (!("stay" in submit.target.dataset)) submit.submitter?.closest("[popover]")?.hidePopover();
   guard(() => dispatch(eventOf(submit.target, submit.submitter)));
 });
+
+/**
+ * Many tiles share one menu. The button that opens it says which tile it is about: its `value` goes into the field of
+ * the same `name`, and its label becomes that of the menu.
+ */
+function aim(button) {
+  const menu = button.popoverTargetElement;
+  const field = button.name && menu.querySelector(`input[name="${button.name}"]`);
+  if (!field) return;
+  field.value = button.value;
+  menu.setAttribute("aria-labelledby", button.id);
+}
+
+root.addEventListener("click", ({ target }) => {
+  const button = target.closest("button[popovertarget]");
+  if (button) aim(button);
+}, true);
 
 // While the button of a popover has the focus, a key named in `aria-keyshortcuts` presses that choice.
 root.addEventListener("keydown", (key) => {
@@ -211,7 +263,24 @@ root.addEventListener("keydown", (key) => {
     .find((button) => button.getAttribute("aria-keyshortcuts").split(" ").includes(key.key));
   if (!choice) return;
   key.preventDefault();
+  if (key.target.popoverTargetElement) aim(key.target);
   choice.click();
+});
+
+// Escape in a part of the page marked `data-escape="name"` sends that event, unless it closes a popover or a dialog, or
+// ends the input of a character.
+root.addEventListener("keydown", (key) => {
+  if (key.key !== "Escape" || key.isComposing || document.querySelector(":popover-open, dialog[open]")) return;
+  const part = key.target.closest("[data-escape]");
+  if (!part) return;
+  key.preventDefault();
+  guard(() => dispatch({ type: part.dataset.escape }));
+});
+
+// A press on one of several choices is final and closes their menu. The arrow keys only try them out: such a click has
+// no `detail`.
+root.addEventListener("click", ({ target, detail }) => {
+  if (detail > 0 && target.type === "radio") target.closest("[popover]")?.hidePopover();
 });
 
 // A form that is also marked `data-autosend` needs no button. It goes in a pause of typing, on leaving a

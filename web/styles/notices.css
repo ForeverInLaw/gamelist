@@ -1,10 +1,14 @@
 /* What the page tells on its own accord. */
 /* On screen wherever the page is scrolled to: a removal must not make it jump. */
 #toast { align-items: center; background: var(--paper); border-radius: 4px; bottom: var(--space-5); color: var(--on-paper); display: flex; font-weight: 600; left: 50%; max-width: calc(100vw - 2rem); min-height: 48px; padding: 0 var(--space-4); position: fixed; translate: -50%; width: max-content; z-index: var(--layer-toast); }
-#toast:has(#status:empty) { visibility: hidden; }
+/* The card shows what has changed, and covers this. */
+:is(#toast:has(#status:empty), main:has(dialog[open]) #toast) { visibility: hidden; }
 #toast > input { background: none; border-bottom: 1px solid; border-radius: 0; flex: 1; margin-block: var(--space-1); min-width: 0; }
 #status { overflow-wrap: anywhere; padding-block: var(--space-2); }
 #undo button { margin-inline: var(--space-2) -12px; min-height: var(--touch); padding: 0 12px; text-decoration: underline; text-underline-offset: 4px; }
+/* Something is still going on. The compositor moves this, so it goes on while the page itself is at work. */
+#toast { overflow: hidden; }
+[data-busy] { background: currentColor; bottom: 0; height: 3px; left: 0; position: absolute; width: 100%; }
 #undo button:focus-visible { outline-color: #000; outline-offset: -4px; }
 
 #app > [role=alert], .notice, #failure, noscript { background: var(--paper); border-radius: 4px; color: var(--on-paper); display: flex; flex-wrap: wrap; font-weight: 600; gap: var(--space-3) var(--space-4); margin: 0 var(--gutter) var(--space-4); padding: var(--space-3) var(--space-4); position: relative; z-index: var(--layer-bar); }
@@ -12,9 +16,9 @@
 .notice { align-items: center; }
 .notice [role=alert] { flex: 1 1 24rem; max-width: 60ch; }
 .notice > p:not([role]) { flex: 1 0 100%; }
-.notice button { background: var(--on-paper); color: var(--text); }
+.notice :is(button, .file) { align-items: center; background: var(--on-paper); color: var(--text); display: flex; }
 .notice :focus-visible { outline-color: var(--on-paper); }
 /* In sight wherever the page is scrolled to, under the bar. */
-#app > #unsaved { position: sticky; top: 4.5rem; }
+#app > #unsaved { position: sticky; top: var(--bar); }
 .card #unsaved { margin: 0; }
-@media (max-width: 47.99em) { #toast { bottom: 5.5rem; } #app > #unsaved { top: 3.75rem; } }
+@media (max-width: 47.99em) { #toast { bottom: 5.5rem; } }

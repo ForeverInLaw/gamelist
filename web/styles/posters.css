@@ -1,0 +1,28 @@
+/* Games that are not on the wall but can be: what was found, or a list someone shared. */
+.posters { display: grid; gap: var(--space-5) var(--space-3); grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); width: 100%; }
+.posters li { --shine: 1; container-type: inline-size; font-size: var(--size-small); line-height: 1.35; min-width: 0; overflow-wrap: anywhere; position: relative; }
+.posters li:has(span.cover) { --shine: 0.25; }
+.posters [data-cover] { aspect-ratio: 3 / 4; background: var(--slab); border-radius: var(--radius-cover); position: relative; transform-origin: 0 0; }
+.posters span.cover { font-size: 14.5cqi; }
+.posters h3 { font: 650 var(--size-text)/1.2 var(--font-text); margin-block: var(--space-2) var(--space-1); }
+.posters p { color: var(--text-dim); }
+.posters p span { margin-inline-end: 6px; }
+
+/* The whole game is the button; what one sees of it is a mark in the corner of the cover. */
+.posters button { font-size: 0; inset: 0; position: absolute; width: 100%; }
+.posters button:focus-visible { outline-offset: 4px; }
+.posters button::after { background: linear-gradient(var(--on-paper) 0 0) center / 14px 2px no-repeat, linear-gradient(var(--on-paper) 0 0) center / 2px 14px no-repeat var(--paper); border-radius: var(--radius-cover) 0; content: ""; height: 40px; position: absolute; right: 0; top: calc(100cqi * 4 / 3 - 40px); width: 40px; }
+@media (hover: hover) { .posters li:not([data-known]) button:is(:hover, :focus-visible)::after { background-color: var(--lamp); } }
+
+/* Taken: the lamp behind it is turned down. */
+.posters [data-known] { --shine: 0.12; }
+.posters [data-known] .cover { opacity: 0.4; }
+.posters [data-known] button { cursor: default; }
+.posters [data-known] button::after { background: url("/assets/icons/check.svg") center / 18px no-repeat var(--on-paper); }
+
+.blank .cover { background: var(--slab); display: block; }
+@media (max-width: 47.99em) {
+  .posters { gap: var(--space-4) 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .posters h3 { font-size: 0.875rem; }
+  .posters button::after { height: 32px; top: calc(100cqi * 4 / 3 - 32px); width: 32px; }
+}

@@ -4,57 +4,53 @@ namespace client
 const BACKUP_FILE: str = "backup-file"
 /// The first choice for a file that was read.
 const LOAD_BUTTON: str = "load-backup"
+const CANCEL_BACKUP: str = "cancel-backup"
 
-pub fn backup_section(library: Library, loading: Loading) -> html.Html {
-    // The invitation to an empty library says where the list is kept.
-    let download = html.Html.empty()
-    if !library.is_blank() {
-        download = html"""
-            <p>$KEPT_HERE</p>
-            <form data-event="downloadList"><button>$DOWNLOAD_BACKUP</button></form>
-            """
-    }
+/// For the menu of the list.
+pub fn backup_actions() -> html.Html {
     html"""
-        <section id="backup" aria-labelledby="backup-title">
-            <h2 id="backup-title">$BACKUP</h2>
-            $download
-            ${backup_loader(library, loading)}
-        </section>
+        <form data-event="downloadList"><button>$DOWNLOAD_BACKUP</button></form>
+        ${backup_field()}
         """
 }
 
-/// The field for a file, and what came of the last one. A choice is offered only if there is a list to lose.
-pub fn backup_loader(library: Library, loading: Loading) -> html.Html {
-    let outcome = match loading {
-        .Idle => html.Html.empty()
-        .Refused { text } => alert(text)
-        .Offered { name, replica } => backup_offer(name, replica.library, library.is_blank())
-    }
+/// The label around the field is the button: the browser's own is in the language of the browser.
+pub fn backup_field() -> html.Html {
     html"""
-        <div id="backup-loader">
-            <label for="$BACKUP_FILE">$LOAD_BACKUP</label>
-            <input type="file" id="$BACKUP_FILE" accept=".json,application/json" data-event="backupChosen">
-            $outcome
-        </div>
+        <label class="file">$LOAD_BACKUP<input type="file" id="$BACKUP_FILE" accept=".json,application/json" data-event="backupChosen"></label>
         """
 }
 
-priv fn backup_offer(name: str, content: Library, only_one: bool) -> html.Html {
-    let ways = if only_one {
-        html"""
-            <form data-event="replaceWithBackup"><button id="$LOAD_BUTTON">$LOAD</button></form>
-            """
-    } else {
-        html"""
-            <form data-event="mergeBackup"><button id="$LOAD_BUTTON">$MERGE</button></form>
-            <form data-event="replaceWithBackup"><button>$REPLACE</button></form>
-            """
+/// What came of the last file. A choice is offered only if there is a list to lose.
+pub fn backup_notice(library: Library, loading: Loading) -> html.Html {
+    let (text, ways) = match loading {
+        .Idle | .Working { .. } => return html.Html.empty()
+        .Refused { text } => (alert(text), html.Html.empty())
+        .Offered { name, replica } => (backup_summary(name, replica.library), ways_to_load(library.is_blank()))
     }
     html"""
-        <div id="backup-offer" role="group" aria-labelledby="backup-content">
-            <p id="backup-content">${backup_content(name, content.entries.len(), content.listed().len())}</p>
+        <div id="backup-offer" class="notice" role="group" aria-label="$BACKUP" data-escape="cancelBackup">
+            $text
             $ways
-            <form data-event="cancelBackup"><button>$CANCEL</button></form>
+            <form data-event="cancelBackup"><button id="$CANCEL_BACKUP">${if loading is .Refused { .. } { CLOSE } else { CANCEL }}</button></form>
         </div>
+        """
+}
+
+priv fn backup_summary(name: str, content: Library) -> html.Html {
+    html"""
+        <p id="backup-content">${backup_content(name, content.entries.len(), content.listed().len())}</p>
+        """
+}
+
+priv fn ways_to_load(only_one: bool) -> html.Html {
+    if only_one {
+        return html"""
+            <form data-event="replaceWithBackup"><button id="$LOAD_BUTTON" aria-describedby="backup-content">$LOAD</button></form>
+            """
+    }
+    html"""
+        <form data-event="mergeBackup"><button id="$LOAD_BUTTON" aria-describedby="backup-content">$MERGE</button></form>
+        <form data-event="replaceWithBackup"><button>$REPLACE</button></form>
         """
 }

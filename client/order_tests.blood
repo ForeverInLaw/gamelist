@@ -27,6 +27,7 @@ test "the chosen sort is shown as chosen, saved, and there at the next visit" {
     let app = library_of(["One", "Two"])
     assert add(mut app, "a3", "Three").html.contains("value=\"recent\" checked")
     let reply = sort_by(mut app, "title")?
+    assert reply.commands.contains(.ScrollToTop)
     assert reply.html.contains("value=\"title\" checked")
     assert !reply.html.contains("value=\"recent\" checked")
     assert next_visit(saved_document(reply)?).contains("value=\"title\" checked")
@@ -156,7 +157,8 @@ test "games can be moved only in the manual order" {
     assert !is_saving(drop_game(mut app, "a1", "before", "a4")?)
     let manual = sort_by(mut app, "manual")?
     assert manual.html.contains("data-drop=\"dropGame\"")
-    assert tile_of(manual, "a1")?.contains("data-event=\"moveGame\"")
+    assert tile_of(manual, "a1")?.contains("popovertarget=\"moves\"")
+    assert manual.html.contains("data-event=\"moveGame\"")
 }
 
 test "undo returns a game to its place in the manual order" {

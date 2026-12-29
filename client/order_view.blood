@@ -1,21 +1,26 @@
 /// The controls that arrange a list of games.
 namespace client
 
+/// The sort there is as a button that opens the choice.
 pub fn sort_control(order: Order) -> html.Html {
     let choices = [sort_choice(sort, sort == order.choice.sort) for sort in SORTS]
+    let current = sort_name(order.choice.sort)
     html"""
-        <form id="sort" data-event="sortBy" data-autosend>
-            <fieldset>
-                <legend>$SORT</legend>
-                $choices
-            </fieldset>
-        </form>
+        <button id="sort-toggle" class="opener" type="button" popovertarget="sort-menu" aria-label="${sort_label(current)}">$current</button>
+        <div id="sort-menu" class="menu" popover>
+            <form id="sort" data-event="sortBy" data-autosend>
+                <fieldset>
+                    <legend>$SORT</legend>
+                    $choices
+                </fieldset>
+            </form>
+        </div>
         """
 }
 
 priv fn sort_choice(sort: Sort, current: bool) -> html.Html {
     let state = html.Attrs.new()
-    if current { state = state.flag("checked") }
+    if current { state = state.flag("checked").flag("autofocus") }
     html"""
         <label><input type="radio" id="sort-${sort.key()}" name="sort" value="${sort.key()}" $state>${sort_name(sort)}</label>
         """
@@ -27,15 +32,17 @@ pub fn move_button(entry_id: str) -> str { "move-$entry_id" }
 /// The button opens the choice, like the one for the status, and is what to take hold of for a drag. The browser
 /// presses a choice for its `aria-keyshortcuts` as long as the button has the focus.
 pub fn move_control(entry: Entry) -> html.Html {
-    let choice = "moves-${entry.id}"
-    let label = move_label(entry.game.name)
     html"""
-        <button id="${move_button(entry.id)}" class="move" type="button" popovertarget="$choice" aria-label="$label">$MOVE</button>
-        <div id="$choice" class="menu" popover role="group" aria-label="$label">
-            <form data-event="moveGame">
-                <input type="hidden" name="id" value="${entry.id}">
-                ${[step_button(step) for step in STEPS]}
-            </form>
+        <button id="${move_button(entry.id)}" class="move" type="button" popovertarget="$MOVES" name="id" value="${entry.id}"
+            aria-label="${move_label(entry.game.name)}">$MOVE</button>
+        """
+}
+
+/// The choice for every tile.
+pub fn move_menu() -> html.Html {
+    html"""
+        <div id="$MOVES" class="menu" popover role="group" aria-label="$MOVE">
+            <form data-event="moveGame"><input type="hidden" name="id">${[step_button(step) for step in STEPS]}</form>
         </div>
         """
 }

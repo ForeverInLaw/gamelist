@@ -1,0 +1,28 @@
+/// The head of the list on the page: its name, which opens the choice of lists, its sort, and what can be done with it.
+namespace client
+
+const LISTS_TOGGLE: str = "lists-toggle"
+const MORE_BUTTON: str = "list-more"
+
+pub fn list_head(app: App, list: Library) -> html.Html {
+    let open = app.open_listed()
+    let name = list_name(open)
+    let title = html"""
+        <h2 data-swap><button id="$LISTS_TOGGLE" class="opener" type="button" popovertarget="lists">$name</button></h2>
+        <button id="$MORE_BUTTON" type="button" popovertarget="list-actions" aria-label="${more_label(name)}">$MORE</button>
+        """
+    if app.renaming && open is .Some(playlist) { title = rename_form(playlist, app.error_in(RENAME_FIELD)) }
+    html"""
+        <header id="list-head">
+            $title
+            ${if list.entries.is_empty() { html.Html.empty() } else { sort_control(list.order) }}
+        </header>
+        ${playlist_menu(app.library, app.playlist, app.error_in(NEW_PLAYLIST))}
+        <div id="list-actions" class="menu" popover role="group" aria-label="${more_label(name)}">
+            ${manual_toggle(app.manual_open)}
+            ${if list.entries.is_empty() { html.Html.empty() } else { copy_link_form(open is .Some(_)) }}
+            ${if open is .Some(playlist) { playlist_actions(playlist) } else { html.Html.empty() }}
+            ${if app.library.is_blank() { html.Html.empty() } else { backup_actions() }}
+        </div>
+        """
+}

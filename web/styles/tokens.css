@@ -39,6 +39,7 @@
   --radius-cover: 2px;
   --radius: 3px;
   --touch: 44px;              /* the least size of a target for a finger */
+  --bar: 4.5rem;              /* the height of the top of the page */
 
   /* Motion, on the scale of transitions.dev */
   --duration-press: 160ms;
@@ -58,4 +59,6 @@
   --layer-flight: 22;
   --layer-toast: 30;
 }
-@media (max-width: 47.99em) { :root { --gutter: var(--space-3); } }
+/* The navigation takes a line of its own, or moves to the bottom. */
+@media (max-width: 66em) { :root { --bar: 6.25rem; } }
+@media (max-width: 47.99em) { :root { --bar: 3.75rem; --gutter: var(--space-3); } }

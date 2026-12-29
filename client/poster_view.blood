@@ -1,0 +1,42 @@
+/// A game that is not on the wall but can be: one that was found, or one of a list someone shared.
+namespace client
+
+/// How wide these are, in the terms of the page.
+priv const POSTER_WIDTH: str = "(max-width: 47.99em) 32vw, 11rem"
+
+/// `known` marks a game that the visitor's list has already.
+pub fn poster(id: str, game: Game, opinion: str, action: html.Html, known: bool, failed_covers: Vec<str>) -> html.Html {
+    let state = html.Attrs.new()
+    if known { state = state.flag("data-known") }
+    let said = html.Html.empty()
+    if !opinion.is_empty() {
+        said = html"""
+            <p>$opinion</p>
+            """
+    }
+    html"""
+        <li id="$id" $state>
+            <div data-cover>${cover(game, failed_covers, .Small { width: POSTER_WIDTH, largest: 528 })}</div>
+            <h3>${game.name}</h3>
+            ${details(game)}
+            $said
+            $action
+        </li>
+        """
+}
+
+/// The button of a poster. It stays when the game is added, because it has the focus.
+pub fn add_button(id: str, name: str, value: str, game: Game, known: bool, known_name: str) -> html.Html {
+    let button = html.Attrs.new().set("name", name).set("value", value).aria("label", add_label(game, known, known_name))
+    if known { button = button.aria("disabled", "true") }
+    html"""
+        <button id="$id" $button>${if known { known_name } else { ADD }}</button>
+        """
+}
+
+/// Stands where a game is on its way.
+pub fn blank_poster(id: str) -> html.Html {
+    html"""
+        <li id="$id" class="blank" aria-hidden="true"><div data-cover><span class="cover"></span></div></li>
+        """
+}

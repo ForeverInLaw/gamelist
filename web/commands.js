@@ -2,16 +2,26 @@
 import { askCatalog } from "./search.js";
 import { saveDocument } from "./storage.js";
 
+// Whether the last save was refused.
+let refused = false;
+
 const commands = {
-  save: ({ document }) => ({ type: saveDocument(document) ? "saved" : "saveFailed" }),
+  // A save that went well like the one before is no news, and an answer takes as long as the event that asked for it.
+  save: ({ document }) => {
+    const wasRefused = refused;
+    refused = !saveDocument(document);
+    if (refused) return { type: "saveFailed" };
+    return wasRefused ? { type: "saved" } : undefined;
+  },
   download: ({ name, text }) => download(name, new Blob([text], { type: "application/json" })),
   readBackup: ({ id }, report) => {
     const field = document.getElementById(id);
     const [file] = field.files;
-    file.text().catch(() => null).then((text) => report({ type: "backupRead", name: file.name, text }));
+    file.text().catch(() => null).then((text) => afterPaint(() => report({ type: "backupRead", name: file.name, text })));
     // Otherwise the same file could not be chosen again.
     field.value = "";
   },
+  waitForPaint: (_command, report) => afterPaint(() => report({ type: "painted" })),
   search: ({ request, text }, report) => {
     askCatalog("search", { q: text }).then((answer) => report({ type: "searchAnswered", request, ...answer }));
   },
@@ -29,7 +39,21 @@ const commands = {
   focus: ({ id }) => focus(document.getElementById(id)),
 };
 
+/** Calls `work` once the page as it is now has been on the screen, or soon if nobody looks at it. */
+function afterPaint(work) {
+  let timer;
+  const start = () => {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+    work();
+  };
+  const frame = requestAnimationFrame(() => setTimeout(start));
+  timer = setTimeout(start, 200);
+}
+
 function focus(element) {
+  // A menu that the focus leaves is done with.
+  for (const menu of document.querySelectorAll(":popover-open")) if (!menu.contains(element)) menu.hidePopover();
   // What is in a closed popover cannot take the focus, but the button that opens it can.
   const popover = element?.closest("[popover]:not(:popover-open)");
   const target = popover?.checkVisibility() === false ? document.querySelector(`[popovertarget="${popover.id}"]`) : element;

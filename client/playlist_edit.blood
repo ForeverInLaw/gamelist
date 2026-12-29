@@ -84,7 +84,7 @@ fn App.create_playlist(mut app: App, typed: str, game: str, context: Context) ->
             } else {
                 app.notice = .Some(.PlaylistCreated { name })
                 commands.append_move(app.show_playlist(id))
-                commands.push(.Focus { id: playlist_button(id) })
+                commands.push(.Focus { id: LISTS_TOGGLE })
             }
             commands
         }
@@ -101,7 +101,7 @@ fn App.start_rename(mut app: App) -> Vec<Command> {
 fn App.stop_rename(mut app: App) -> Vec<Command> {
     app.renaming = false
     app.name_error = .None
-    [.Focus { id: RENAME_BUTTON }]
+    [.Focus { id: LISTS_TOGGLE }]
 }
 
 fn App.rename_playlist(mut app: App, id: str, typed: str, now: u64) -> Vec<Command> {
@@ -128,7 +128,7 @@ fn App.delete_playlist(mut app: App, id: str, now: u64) -> Vec<Command> {
 fn App.undo_delete(mut app: App, id: str, now: u64) -> Vec<Command> {
     app.library.playlists.modify(id) { mut playlist => playlist.set_deleted(false, now) }
     let _ = app.show_playlist(id)
-    [.Focus { id: playlist_button(id) }]
+    [.Focus { id: LISTS_TOGGLE }]
 }
 
 fn App.set_in_playlist(mut app: App, id: str, playlist_id: str, included: bool, now: u64) -> Vec<Command> {
@@ -172,5 +172,5 @@ fn App.keep_playlist(mut app: App, move before: Option<Playlist>) -> Vec<Command
     let _ = app.show_library()
     app.notice = .Some(.PlaylistDeletedElsewhere { name: playlist.title.text })
     // The field that had the focus went away with the playlist.
-    if renaming { [.Focus { id: LIBRARY_BUTTON }] } else { [] }
+    if renaming { [.Focus { id: LISTS_TOGGLE }] } else { [] }
 }

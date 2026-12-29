@@ -13,7 +13,7 @@ pub fn save_warning(saving: Saving) -> html.Html {
 }
 
 /// In place of the editor: anything changed here could not be saved.
-pub fn blocked_page(blocked: Blocked, library: Library, loading: Loading) -> html.Html {
+pub fn blocked_page(blocked: Blocked, library: Library) -> html.Html {
     let text = if blocked.reason == .Newer { NEWER_VERSION } else { UNREADABLE }
     let own_list = html.Html.empty()
     if !library.entries.is_empty() {
@@ -26,16 +26,16 @@ pub fn blocked_page(blocked: Blocked, library: Library, loading: Loading) -> htm
             ${alert(text)}
             <form data-event="downloadStored"><button>$DOWNLOAD_STORED</button></form>
             $own_list
-            ${if blocked.reason == .Damaged { way_on(library, loading) } else { html.Html.empty() }}
+            ${if blocked.reason == .Damaged { way_on(library) } else { html.Html.empty() }}
         </div>
         """
 }
 
 /// How to get a list again when the saved one is damaged. A newer version of the site can read a newer one.
-priv fn way_on(library: Library, loading: Loading) -> html.Html {
+priv fn way_on(library: Library) -> html.Html {
     html"""
         <p>$REPLACE_DAMAGED</p>
-        ${backup_loader(library, loading)}
+        ${backup_field()}
         <form data-event="startOver"><button>${if library.is_blank() { START_EMPTY } else { KEEP_LIST }}</button></form>
         """
 }

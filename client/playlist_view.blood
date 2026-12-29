@@ -1,29 +1,21 @@
-/// The playlists in the navigation, the head of the open one, and the choice of playlists in the card.
+/// The choice of lists, the actions on the open playlist, and the choice of playlists in the card.
 namespace client
 
-const LIBRARY_BUTTON: str = "show-library"
 const NEW_PLAYLIST: str = "new-playlist"
 const CARD_PLAYLIST: str = "card-playlist"
-const RENAME_BUTTON: str = "rename-playlist"
 const RENAME_FIELD: str = "playlist-name"
 
-/// The id of the button that opens a playlist.
-pub fn playlist_button(id: str) -> str { "open-playlist-$id" }
-
-/// One button for the library and one for each playlist, with the number of its games, and the way to a new one.
-pub fn playlist_navigation(library: Library, open: Option<str>, error: Option<str>) -> html.Html {
+/// The library, each playlist with the number of its games, and the way to a new one.
+pub fn playlist_menu(library: Library, open: Option<str>, error: Option<str>) -> html.Html {
     let items = [playlist_item(library, each, open == .Some(each.id.clone())) for each in library.listed()]
     let button = html.Attrs.new().aria("pressed", "${open is .None}")
     html"""
-        <nav id="playlists" aria-label="$PLAYLISTS">
+        <nav id="lists" class="menu" popover aria-label="$PLAYLISTS">
             <ul>
-                <li><form data-event="showLibrary"><button id="$LIBRARY_BUTTON" $button>$LIBRARY</button></form></li>
+                <li><form data-event="showLibrary"><button id="show-library" $button>$LIBRARY <span data-number id="count-library">${library.entries.len()}</span></button></form></li>
                 $items
             </ul>
-            <form data-event="createPlaylist" novalidate>
-                ${field(NEW_PLAYLIST, NEW_PLAYLIST_NAME, name_input(), error)}
-                <button>$CREATE</button>
-            </form>
+            ${new_playlist_form(NEW_PLAYLIST, html.Html.empty(), error)}
         </nav>
         """
 }
@@ -33,67 +25,66 @@ priv fn playlist_item(library: Library, playlist: Listed, current: bool) -> html
     html"""
         <li>
             <form data-event="openPlaylist">
-                <button id="${playlist_button(playlist.id)}" $button>${playlist.name} <span data-number id="count-${playlist.id}">${library.count_in_playlist(playlist.id)}</span></button>
+                <button id="open-playlist-${playlist.id}" $button>${playlist.name} <span data-number id="count-${playlist.id}">${library.count_in_playlist(playlist.id)}</span></button>
             </form>
         </li>
         """
 }
 
+/// `data-stay`: the menu around it stays open, in case the name is refused.
+priv fn new_playlist_form(id: str, about: html.Html, error: Option<str>) -> html.Html {
+    html"""
+        <form class="new-playlist" data-event="createPlaylist" data-stay novalidate>
+            $about
+            ${field(id, NEW_PLAYLIST_NAME, name_input(), error)}
+            <button>$CREATE</button>
+        </form>
+        """
+}
+
 priv fn name_input() -> html.Attrs { html.Attrs.new().set("name", "name").set("maxlength", "$NAME_LIMIT").flag("required") }
 
-/// The name of the open playlist and what can be done to it as a whole.
-pub fn playlist_head(playlist: Listed, renaming: bool, error: Option<str>) -> html.Html {
-    let name = if renaming { rename_form(playlist, error) } else { rename_button() }
+/// What can be done to the open playlist as a whole.
+pub fn playlist_actions(playlist: Listed) -> html.Html {
     html"""
-        <header id="playlist-head">
-            <h2>${playlist.name}</h2>
-            $name
-            <form data-event="deletePlaylist"><button name="id" value="${playlist.id}">$DELETE_PLAYLIST</button></form>
-        </header>
+        <form data-event="startRename"><button>$RENAME</button></form>
+        <form data-event="deletePlaylist"><button name="id" value="${playlist.id}">$DELETE_PLAYLIST</button></form>
         """
 }
 
-priv fn rename_button() -> html.Html {
+/// In place of the name.
+pub fn rename_form(playlist: Listed, error: Option<str>) -> html.Html {
     html"""
-        <form data-event="startRename"><button id="$RENAME_BUTTON">$RENAME</button></form>
-        """
-}
-
-priv fn rename_form(playlist: Listed, error: Option<str>) -> html.Html {
-    html"""
-        <form data-event="renamePlaylist" novalidate>
-            <input type="hidden" name="id" value="${playlist.id}">
-            ${field(RENAME_FIELD, PLAYLIST_NAME, name_input(), error)}
-            <button>$SAVE</button>
-        </form>
-        <form data-event="cancelRename"><button>$CANCEL</button></form>
-        """
-}
-
-/// For a game in the grid of a playlist.
-pub fn take_out_form(entry: Entry, playlist: Listed) -> html.Html {
-    html"""
-        <form class="remove" data-event="setInPlaylist">
-            <input type="hidden" name="playlist" value="${playlist.id}">
-            <button id="${remove_button(entry.id)}" name="id" value="${entry.id}"
-                aria-label="${take_out_label(entry.game.name, playlist.name)}">$REMOVE_FROM_PLAYLIST</button>
-        </form>
-        """
-}
-
-/// In the card: a checkbox for each playlist, and a new one for this game.
-pub fn playlist_choice(library: Library, entry: Entry, error: Option<str>) -> html.Html {
-    let choices = [playlist_checkbox(entry, each, library.is_in_playlist(entry.id, each.id)) for each in library.listed()]
-    html"""
-        <fieldset class="playlists">
-            <legend>$PLAYLISTS</legend>
-            $choices
-            <form data-event="createPlaylist" novalidate>
-                <input type="hidden" name="game" value="${entry.id}">
-                ${field(CARD_PLAYLIST, NEW_PLAYLIST_NAME, name_input(), error)}
-                <button>$CREATE</button>
+        <div id="rename" data-escape="cancelRename">
+            <form data-event="renamePlaylist" novalidate>
+                <input type="hidden" name="id" value="${playlist.id}">
+                ${field(RENAME_FIELD, PLAYLIST_NAME, name_input(), error)}
+                <button>$SAVE</button>
             </form>
-        </fieldset>
+            <form data-event="cancelRename"><button>$CANCEL</button></form>
+        </div>
+        """
+}
+
+/// In the card: the playlists the game is in, as a button that opens a checkbox for each playlist and a new one for this game.
+pub fn playlist_choice(library: Library, entry: Entry, error: Option<str>) -> html.Html {
+    let listed = library.listed()
+    let names = [each.name.clone() for each in listed if library.is_in_playlist(entry.id, each.id)]
+    let choices = [playlist_checkbox(entry, each, library.is_in_playlist(entry.id, each.id)) for each in listed]
+    let game = html"""
+        <input type="hidden" name="game" value="${entry.id}">
+        """
+    html"""
+        <div class="playlists">
+            <button id="card-playlists-toggle" class="opener" type="button" popovertarget="card-playlists">${in_playlists(names)}</button>
+            <div id="card-playlists" class="menu" popover>
+                <fieldset>
+                    <legend>$PLAYLISTS</legend>
+                    $choices
+                </fieldset>
+                ${new_playlist_form(CARD_PLAYLIST, game, error)}
+            </div>
+        </div>
         """
 }
 

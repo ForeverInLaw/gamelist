@@ -9,6 +9,14 @@ pub enum Loading {
     Refused { text: str }
     /// The file is read, and the list waits for the visitor's choice.
     Offered { name: str, replica: Replica }
+    /// The visitor has chosen, and the page says so. Loading a large list takes seconds in which nothing moves.
+    Working { replica: Replica, way: Way }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way {
+    Merge
+    Replace
 }
 
 /// All it takes to undo a load.
@@ -35,15 +43,17 @@ fn App.download_list(app: App) -> Vec<Command> {
 fn App.choose_backup(mut app: App, size: u64) -> Vec<Command> {
     app.loading = .Idle
     if size > FILE_LIMIT { return app.refuse_backup(BACKUP_TOO_LARGE) }
+    app.notice = .Some(.ReadingFile)
     [.ReadBackup { id: BACKUP_FILE }]
 }
 
 priv fn App.refuse_backup(mut app: App, text: str) -> Vec<Command> {
     app.loading = .Refused { text: text.clone() }
-    []
+    [.Focus { id: CANCEL_BACKUP }]
 }
 
 fn App.offer_backup(mut app: App, name: str, content: Option<str>) -> Vec<Command> {
+    if app.notice == .Some(.ReadingFile) { app.notice = .None }
     // The visitor has opened a shared list meanwhile, which has no place for a choice about their own.
     if app.shared is .Some(_) { return [] }
     let .Some(text) = content else { return app.refuse_backup(FILE_NOT_READ) }
@@ -60,21 +70,28 @@ fn App.cancel_backup(mut app: App) -> Vec<Command> {
     [.Focus { id: BACKUP_FILE }]
 }
 
-fn App.merge_backup(mut app: App) -> Vec<Command> {
+fn App.start_loading(mut app: App, way: Way) -> Vec<Command> {
     let .Offered { replica, .. } = app.loading.clone() else { return [] }
-    let next = app.replica.with_backup(replica)
-    app.load(next)
+    app.loading = .Working { replica, way }
+    app.notice = .Some(.LoadingBackup)
+    [.WaitForPaint]
 }
 
-fn App.replace_with_backup(mut app: App, now: u64) -> Vec<Command> {
-    let .Offered { replica, .. } = app.loading.clone() else { return [] }
-    let next = app.replica.clone()
+fn App.finish_loading(mut app: App, now: u64) -> Vec<Command> {
+    let .Working { replica, way } = app.loading.clone() else { return [] }
+    app.notice = .None
+    app.load(if way == .Merge { app.replica.with_backup(replica) } else { app.replica.replaced_by(replica, now) })
+}
+
+/// The list of a backup, as a change made now.
+priv fn Replica.replaced_by(present: Replica, replica: Replica, now: u64) -> Replica {
+    let next = present.clone()
     next.become(replica.library, now)
     // What this browser has not known before keeps the times it was changed at elsewhere.
     for (id, at) in replica.changed.entries() {
-        if !app.replica.changed.contains(id) { next.changed.insert(id.clone(), at) }
+        if !present.changed.contains(id) { next.changed.insert(id.clone(), at) }
     }
-    app.load(next)
+    next
 }
 
 /// Goes on with the list on the page, which is empty if the page was opened with damaged data.
@@ -112,7 +129,7 @@ priv fn App.take_over(mut app: App, next: Replica) -> Vec<Command> {
     app.blocked = .None
     app.replica = next.clone()
     app.library = next.library.clone()
-    let _ = app.show_library()
+    commands.append_move(app.show_library())
     commands.append_move(app.save())
     // The button that had the focus went away with the choice.
     commands.push(.Focus { id: UNDO_BUTTON })

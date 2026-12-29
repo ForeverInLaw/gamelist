@@ -81,5 +81,5 @@ test "the form comes on demand, stays for the next game, and goes away" {
     assert add(mut app, "a1", "Hades").html.contains("id=\"add-game\"")
     let hidden = press(mut app, "{\"type\":\"toggleManualForm\"}")?
     assert !hidden.html.contains("id=\"add-game\"")
-    assert hidden.commands.is_empty()
+    assert hidden.commands == [.Focus { id: "list-more" }]
 }

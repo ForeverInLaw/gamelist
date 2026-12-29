@@ -58,6 +58,8 @@ pub enum Notice {
     LinkTooLong
     /// Another tab removed the game while its card was open here.
     RemovedElsewhere { name: str }
+    ReadingFile
+    LoadingBackup
     /// A backup was loaded.
     Loaded { before: Before }
     /// The backup had nothing that the list does not have.
@@ -98,13 +100,16 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .DownloadList => app.download_list()
         .BackupChosen { size } => app.choose_backup(size)
         .BackupRead { name, text } => app.offer_backup(name, text)
-        .MergeBackup => app.merge_backup()
-        .ReplaceWithBackup => app.replace_with_backup(now)
+        .MergeBackup => app.start_loading(.Merge)
+        .ReplaceWithBackup => app.start_loading(.Replace)
+        .Painted => app.finish_loading(now)
         .CancelBackup => app.cancel_backup()
         .StartOver => app.start_over()
         .Search { text } => app.search_for(text, context)
         .SearchAnswered { request, status, body } => app.take_answer(request, status, body)
         .AddFoundGame { id } => app.add_found(id, context)
+        .StartSearch => [.Focus { id: SEARCH_FIELD }]
+        .CloseSearch => app.close_search()
         .NameByHand => app.name_by_hand()
         .ToggleManualForm => app.toggle_manual()
         .AddManualGame { name, year, platform, cover } =>
@@ -138,7 +143,12 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .Rate { id, rating } => app.rate(id, rating)
         .WriteNote { id, note } => app.write_note(id, note)
         .RemoveGame { id } => app.remove_game(id)
-        .UndoRemove => app.undo_remove(now)
+        .UndoRemove => {
+            // What comes back is on the list, and takes the focus there.
+            let commands = app.leave_search()
+            commands.append_move(app.undo_remove(now))
+            commands
+        }
         .CoverFailed { url } => {
             if !app.failed_covers.contains(url) { app.failed_covers.push(url) }
             []
@@ -171,7 +181,8 @@ priv fn App.hear_of(mut app: App, document: Option<str>) -> Vec<Command> {
 priv fn App.toggle_manual(mut app: App) -> Vec<Command> {
     app.manual_open = !app.manual_open
     app.manual_errors = ManualErrors {}
-    if app.manual_open { [.Focus { id: NAME_FIELD }] } else { [] }
+    // The button that had the focus goes away with the form, or opens a menu that has closed.
+    [.Focus { id: if app.manual_open { NAME_FIELD } else { MORE_BUTTON } }]
 }
 
 priv fn App.add_manual(mut app: App, form: ManualForm, context: Context) -> Vec<Command> {
@@ -209,16 +220,19 @@ fn App.add_game(mut app: App, move game: Game, context: Context) -> Vec<Command>
 }
 
 priv fn App.show(mut app: App, filter: Filter) -> Vec<Command> {
-    if app.filter == filter { return [] }
+    let commands = app.leave_search()
+    if app.filter == filter { return commands }
     app.filter = filter
-    [.ScrollToTop]
+    commands.push(.ScrollToTop)
+    commands
 }
 
 priv fn App.sort_by(mut app: App, sort: Sort, now: u64) -> Vec<Command> {
     let order = app.list().order
     order.choose(sort, now)
     app.set_order(order)
-    []
+    // Another order is another view, and is read from its start.
+    [.ScrollToTop]
 }
 
 /// Keeps the order of the open list.

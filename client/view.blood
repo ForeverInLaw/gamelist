@@ -8,9 +8,9 @@ const UNDO_BUTTON: str = "undo-remove"
 pub fn page(app: App) -> html.Html {
     let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
     let (tools, body) = if app.shared is .Some(shared) {
-        (html.Html.empty(), guest_page(app, shared))
+        (own_library(shared, app.library, app.blocked is .Some(_)), guest_page(app, shared))
     } else if app.blocked is .Some(blocked) {
-        (html.Html.empty(), blocked_page(blocked, app.library, app.loading))
+        (html.Html.empty(), damaged_page(app, blocked))
     } else {
         (toolbar(app), editor(app))
     }
@@ -18,16 +18,33 @@ pub fn page(app: App) -> html.Html {
         <header id="bar"><h1>$TITLE</h1>$tools</header>
         $recovered
         $body
-        <footer id="credit"><p>$CREDIT <a href="https://www.igdb.com">IGDB.com</a></p></footer>
+        ${toast(app.notice)}
+        <footer id="credit">
+            ${if app.shared is .None && app.blocked is .None && !app.library.is_blank() { kept_here() } else { html.Html.empty() }}
+            <p>$CREDIT <a href="https://www.igdb.com">IGDB.com</a></p>
+        </footer>
+        """
+}
+
+priv fn kept_here() -> html.Html {
+    html"""
+        <p>$KEPT_HERE</p>
         """
 }
 
 priv fn toolbar(app: App) -> html.Html {
     let list = app.list()
+    let known = if app.playlist is .None { IN_LIBRARY } else { IN_PLAYLIST }
     html"""
         ${navigation(list, app.filter)}
-        ${manual_toggle(app.manual_open)}
-        ${search_section(app.search, list, if app.playlist is .None { IN_LIBRARY } else { IN_PLAYLIST }, app.failed_covers)}
+        ${search_section(app.search, list, list_name(app.open_listed()), known, app.failed_covers)}
+        """
+}
+
+priv fn damaged_page(app: App, blocked: Blocked) -> html.Html {
+    html"""
+        ${blocked_page(blocked, app.library)}
+        ${backup_notice(app.library, app.loading)}
         """
 }
 
@@ -42,7 +59,6 @@ priv fn guest_page(app: App, shared: Shared) -> html.Html {
     html"""
         ${save_warning(app.saving)}
         ${shared_page(shared, app.library, app.blocked is .Some(_), app.failed_covers)}
-        ${toast(app.notice)}
         """
 }
 
@@ -51,18 +67,17 @@ priv fn editor(app: App) -> html.Html {
     // An open card covers the page and everything on it.
     let warning = save_warning(app.saving)
     let (over_page, in_card) = if app.card is .None { (warning, html.Html.empty()) } else { (html.Html.empty(), warning) }
+    // The results of a search cover all this.
+    let desk = html.Attrs.new()
+    if app.search.is_open() { desk = desk.flag("inert") }
     html"""
         $over_page
-        ${if app.manual_open { manual_form(app.manual_errors) } else { html.Html.empty() }}
-        <div id="lists">
-            ${playlist_navigation(app.library, app.playlist, app.error_in(NEW_PLAYLIST))}
-            ${if list.entries.is_empty() { html.Html.empty() } else { sort_control(list.order) }}
-            ${if list.entries.is_empty() { html.Html.empty() } else { copy_link_form(app.playlist is .Some(_)) }}
+        ${backup_notice(app.library, app.loading)}
+        <div id="desk" $desk>
+            ${list_head(app, list)}
+            ${if app.manual_open { manual_form(app.manual_errors) } else { html.Html.empty() }}
+            ${library_section(list, app.filter, app.open_listed(), if app.library.is_blank() { backup_field() } else { html.Html.empty() }, app.failed_covers)}
         </div>
-        ${if app.open_listed() is .Some(open) { playlist_head(open, app.renaming, app.error_in(RENAME_FIELD)) } else { html.Html.empty() }}
-        ${library_section(list, app.filter, app.open_listed(), app.failed_covers)}
-        ${backup_section(app.library, app.loading)}
-        ${toast(app.notice)}
         ${open_game(app, in_card)}
         """
 }
@@ -90,6 +105,8 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
         .Some(.LinkTooLong) => (LINK_TOO_LONG, file_form())
         .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
+        .Some(.ReadingFile) => (READING_FILE, busy())
+        .Some(.LoadingBackup) => (LOADING_BACKUP, busy())
         .Some(.Loaded { .. }) => (BACKUP_LOADED, undo_form())
         .Some(.NothingToLoad) => (NOTHING_TO_LOAD, html.Html.empty())
         .Some(.StartedOver { .. }) => (STARTED_OVER, undo_form())
@@ -97,6 +114,13 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
     }
     html"""
         <div id="toast"><p id="status" role="status">$text</p>$action</div>
+        """
+}
+
+/// The message is about something that is still going on.
+priv fn busy() -> html.Html {
+    html"""
+        <span data-busy></span>
         """
 }
 

@@ -81,10 +81,10 @@ test "a shared list stands in place of the visitor's own and changes nothing of 
     let (app, reply) = at_friends(.Some(saved))
     assert !is_saving(reply)
     assert !reply.html.contains("Celeste")
-    for own_part in ["id=\"library\"", "id=\"search\"", "id=\"playlists\"", "openCard", "setStatus", "removeGame", "copyLink"] {
+    for own_part in ["id=\"library\"", "id=\"search\"", "id=\"lists\"", "openCard", "setStatus", "removeGame", "copyLink"] {
         assert !reply.html.contains(own_part)
     }
-    assert reply.html.contains("<a id=\"leave-shared\" href=\"#\">Go to your library</a>")
+    assert part(reply.html, "<a id=\"leave-shared\" href=\"#\"", "</a>")?.contains("Go to your library")
 
     let home = send(mut app, .AddressChanged { fragment: "" })
     assert !is_saving(home)

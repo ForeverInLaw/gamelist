@@ -1,6 +1,7 @@
 // Everything that moves or shines. It watches the page and knows nothing of games, orders or filters: what it
-// needs is in the DOM, as `#library > li`, `[data-cover]`, `[data-lamp]`, `dialog[data-from]`, `[data-title]`, `[data-number]`
-// and `#toast`. What it adds itself is in attributes that start with `data-motion` and in `style`.
+// needs is in the DOM, as `[data-wall] > li`, `[data-known]`, `[data-target]`, `[data-cover]`, `[data-lamp]`,
+// `dialog[data-from]`, `[data-title]`, `[data-number]`, `[data-swap]`, `[data-busy]` and `#toast`. What it adds itself is in attributes that start with `data-motion` and in `style`.
+import { EASE_OUT } from "./calm.js";
 import { Card } from "./card.js";
 import { Light } from "./light.js";
 import { changeNumber, numberIn } from "./number.js";
@@ -16,6 +17,7 @@ export class Motion {
     this.wall.light = this.light;
     this.card = new Card(root, this.light);
     this.numbers = new Map();
+    this.texts = new WeakMap();
     this.measureScrollbar();
     addEventListener("resize", () => {
       this.measureScrollbar();
@@ -71,11 +73,24 @@ export class Motion {
       if (this.numbers.has(number.id)) changeNumber(number, this.numbers.get(number.id));
       this.numbers.set(number.id, now);
     }
+    this.swapTexts();
     this.announce();
+  }
+
+  /** A name that gives way to another one in its place. */
+  swapTexts() {
+    for (const element of this.root.querySelectorAll("[data-swap]")) {
+      const text = element.textContent;
+      const before = this.texts.get(element);
+      if (before !== undefined && before !== text) element.animate({ opacity: [0.2, 1] }, { duration: 250, easing: EASE_OUT });
+      this.texts.set(element, text);
+    }
   }
 
   scrolled() {
     document.getElementById("bar")?.toggleAttribute("data-motion-stuck", scrollY > 8);
+    const found = document.getElementById("found");
+    found?.toggleAttribute("data-motion-stuck", found.scrollTop > 8);
     this.light.wake();
   }
 
@@ -87,7 +102,7 @@ export class Motion {
     this.message = text;
     clearTimeout(this.quiet);
     toast?.removeAttribute("data-motion-quiet");
-    if (text && !toast.querySelector("button, input")) {
+    if (text && !toast.querySelector("button, input, [data-busy]")) {
       this.quiet = setTimeout(() => toast.setAttribute("data-motion-quiet", ""), QUIET_AFTER);
     }
   }

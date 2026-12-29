@@ -4,12 +4,15 @@ namespace client
 @derive(std.Json, Eq, Show)
 @std.Json(tag: "type", rename_all: "camelCase")
 pub enum Command {
-    /// Keep the document; the next `Opened` event brings it back. Answered by `Saved` or `SaveFailed`.
+    /// Keep the document; the next `Opened` event brings it back. Answered by `SaveFailed`, or by `Saved` if the
+    /// save before had failed.
     Save { document: str }
     /// Give the visitor a file.
     Download { name: str, text: str }
     /// Read the file chosen in the field with this id. Answered later by `BackupRead`.
     ReadBackup { id: str }
+    /// Let the visitor see the page as it is now, before work that stops it. Answered later by `Painted`.
+    WaitForPaint
     /// Ask the server for games. Answered later by `SearchAnswered` with the same `request`.
     Search { request: str, text: str }
     /// Ask the server for games by their ids in the catalog. Answered later by `GamesAnswered` with the same `request`.

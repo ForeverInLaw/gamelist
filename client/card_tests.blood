@@ -5,7 +5,8 @@ test "a press on the cover opens the game with what is known about it" {
     let grid = add(mut app, "a1", "Outer Wilds", "2019", "PC", "https://img.example/ow.jpg")
     assert card_in(grid.html) == ""
     let tile = tile_of(grid, "a1")?
-    assert tile.contains("data-event=\"openCard\"")
+    assert tile.contains("form=\"open-card\"")
+    assert grid.html.contains("<form id=\"open-card\" data-event=\"openCard\">")
     assert tile.contains("aria-label=\"Open Outer Wilds\"")
 
     let reply = open_card(mut app, "a1")?

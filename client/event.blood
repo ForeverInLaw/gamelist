@@ -32,6 +32,8 @@ pub enum Event {
     /// Make the file that was read the list.
     ReplaceWithBackup
     CancelBackup
+    /// The answer to `WaitForPaint`.
+    Painted
     /// Go on with the list on the page in place of saved data that is damaged.
     StartOver
     /// Find games by the text in the search field.
@@ -41,6 +43,10 @@ pub enum Event {
     SearchAnswered { request: str, status: u32, body: str = "" }
     /// Add one of the games found; `id` is the one in the catalog.
     AddFoundGame { id: str }
+    /// Go to the search field.
+    StartSearch
+    /// Put the results away.
+    CloseSearch
     /// Type in the game that was not found.
     NameByHand
     /// Show the form for a game typed in by hand, or put it away.
