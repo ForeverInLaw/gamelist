@@ -32,6 +32,7 @@ const commands = {
     const link = location.origin + location.pathname + fragment;
     copyText(link).then((copied) => report(copied ? { type: "linkCopied" } : { type: "linkRefused", link }));
   },
+  openAddress: ({ fragment }) => { location.hash = fragment; },
   fill: ({ id, text }) => { document.getElementById(id).value = text; },
   resetForm: ({ id }) => document.getElementById(id)?.reset(),
   showModal: ({ id }) => document.getElementById(id)?.showModal(),

@@ -55,7 +55,10 @@ pub enum Notice {
     SharedAdded { added: Vec<Entry>, button: str }
     LinkCopied
     LinkRefused { link: str }
-    LinkTooLong
+    /// The list goes into a file instead; `fragment` is what the link would have had.
+    LinkTooLong { fragment: str }
+    /// The list fits neither into a link nor into a file of its own.
+    ListTooLong
     /// Another tab removed the game while its card was open here.
     RemovedElsewhere { name: str }
     ReadingFile
@@ -100,6 +103,7 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .RetrySave => app.retry_save()
         .DownloadStored => app.download_stored()
         .DownloadList => app.download_list()
+        .DownloadShared => app.download_shared()
         .BackupChosen { size } => app.choose_backup(size)
         .BackupRead { name, text } => app.offer_backup(name, text)
         .MergeBackup => app.start_loading(.Merge)

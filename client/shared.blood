@@ -171,13 +171,20 @@ fn App.copy_link(mut app: App) -> Vec<Command> {
     let list = app.list().shown(.All)
     if list.is_empty() { return [] }
     let name = if app.open_playlist() is .Some(playlist) { playlist.title.text } else { "" }
-    match try write_link(name, list) {
-        .Ok(fragment) => [.CopyLink { fragment }]
-        .Err(_) => {
-            app.notice = .Some(.LinkTooLong)
-            []
+    match try write_list(name, list) {
+        .Ok(fragment) => {
+            if fits_link(fragment) { return [.CopyLink { fragment: fragment.clone() }] }
+            app.notice = .Some(.LinkTooLong { fragment: fragment.clone() })
         }
+        .Err(_) => app.notice = .Some(.ListTooLong)
     }
+    []
+}
+
+/// Gives the visitor the list that was too long for a link, as it was then.
+fn App.download_shared(app: App) -> Vec<Command> {
+    let .Some(.LinkTooLong { fragment }) = app.notice.clone() else { return [] }
+    [.Download { name: SHARED_FILE, text: write_list_file(fragment) }]
 }
 
 fn App.link_copied(mut app: App) -> Vec<Command> {

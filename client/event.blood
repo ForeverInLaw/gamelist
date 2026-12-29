@@ -23,6 +23,8 @@ pub enum Event {
     DownloadStored
     /// Take out the list on the page as a backup.
     DownloadList
+    /// Take out the list that was too long for a link.
+    DownloadShared
     /// A file was chosen to be loaded; `size` is in bytes.
     BackupChosen { size: u64 }
     /// The answer to `ReadBackup`; no text if the browser could not read the file.

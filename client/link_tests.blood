@@ -65,18 +65,96 @@ test "an empty list has no link" {
     assert copy_link(mut app).commands == []
 }
 
-test "a list that is too long for a link is offered as a file, and the page says what is in the file" {
-    let app = opened(.Some(saved_games(300)))
-    let link = copied(copy_link(mut app))?
-    assert link.len() <= 1_900
+/// A visit to a playlist too long for a link: 900 games of the catalog and one typed in by hand, with a note and a cover.
+/// There is a game outside of it too, and another playlist.
+fn long_playlist() -> App fails { std.json.Bad } {
+    let app = opened(.Some(saved_games(900)))
+    let _ = add(mut app, "a1", "Outside")
+    let _ = create(mut app, "p2", "Secret")
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = add(mut app, "a2", "Our own", "1999", "Amiga", "https://img.example/own.jpg")
+    let _ = send(mut app, .WriteNote { id: "a2", note: "from Ann" })
+    let _ = send(mut app, .Rate { id: "a2", rating: "8" })
+    for n in 0u64..900 {
+        let _ = app.library.playlists.modify("p1") { mut playlist => playlist.add("catalog-${100_000 + n * 7_919 % 400_000}", n + 1) }
+    }
+    let _ = send(mut app, .ShowAll)
+    app
+}
 
-    let long = opened(.Some(saved_games(900)))
+test "a list that is too long for a link is offered as a file, which has that list in it and no notes" {
+    let app = opened(.Some(saved_games(300)))
+    assert copied(copy_link(mut app))?.len() <= 1_900
+
+    let long = long_playlist()?
     let reply = copy_link(mut long)
     assert reply.commands == []
     assert reply.html.contains("too long for a link")
+    assert reply.html.contains("your notes are not in it")
+    assert !reply.html.contains("notes included")
+    let file = send(mut long, .DownloadShared).commands
+    let .Download { name, text } = file[0].clone() else { fail std.NotFound {} }
+    assert name == "gamelist-shared.json"
+    let packed = inside(text[text.find("#list=")?..])?
+    assert packed.starts_with("{\"n\":\"Co-op\",\"g\":\"wH")
+    assert packed.ends_with("\"m\":[{\"n\":\"Our own\",\"y\":1999,\"p\":[\"Amiga\"],\"c\":\"https://img.example/own.jpg\"}]}")
+    for private in ["Outside", "Secret", "from Ann"] { assert !packed.contains(private) }
+}
+
+/// The browser goes where it was told to.
+fn goes_there(mut app: App, reply: Reply) -> Reply fails { std.NotFound } {
+    let .OpenAddress { fragment } = reply.commands[0].clone() else { fail std.NotFound {} }
+    send(mut app, .AddressChanged { fragment }, "g1")
+}
+
+test "the file of a list opens like a link, and leaves the visitor's own games as they are" {
+    let long = long_playlist()?
+    let _ = copy_link(mut long)
+    let file = downloaded(mut long, .DownloadShared)?
+
+    let friend = found(r#"{"id":100000,"name":"Mine"}"#)
+    let _ = send(mut friend, .AddFoundGame { id: "100000" })
+    let _ = send(mut friend, .CloseSearch)
+    let _ = send(mut friend, .WriteNote { id: "catalog-100000", note: "Too loud" })
+    let mine = tile_of(send(mut friend, .SetStatus { id: "catalog-100000", status: .Dropped }), "catalog-100000")?
+    let read = offer(mut friend, file)
+    assert !is_saving(read)
+    assert !read.html.contains("load-backup")
+
+    let shared = goes_there(mut friend, read)?
+    assert !is_saving(shared)
+    assert shared.html.contains("Co-op</h2>")
+    assert shared_names(shared) == "Our own"
+    assert !shared.html.contains("own.jpg")
+    let commands = shared.commands.clone()
+    for round in 1u64..10 {
+        let .FetchGames { request, ids } = commands[0].clone() else { fail std.NotFound {} }
+        let body = std.text.join(["{\"id\":$id,\"name\":\"Game $id\"}" for id in ids], ",")
+        commands = games_arrive(mut friend, "[$body]", 200, request, "next-$round").commands
+    }
+    let added = send(mut friend, .AddAllShared, "n1")
+    assert added.html.contains("Added 900 games")
+    let home = at_home(mut friend)
+    assert tile_of(home, "catalog-100000")? == mine
+    assert card_in(open_card(mut friend, "catalog-100000")?.html).contains("Too loud")
+}
+
+test "a file of a list that is damaged or newer says so, and the library stays" {
+    let app = library_of(["One"])
+    let whole = "{\"list\":\"$FRIENDS\"}"
+    assert offer(mut app, whole).commands == [.OpenAddress { fragment: FRIENDS }]
+    for text in [whole[..whole.len() - 9].clone(), whole.replace("eNq", "eNr"), "{\"list\":\"\"}", "{\"list\":\"#top\"}", "{\"list\":7}"] {
+        assert refusal(mut app, text)?.contains("damaged")
+    }
+    assert refusal(mut app, "{\"list\":\"#list=in a new way.17\"}")?.contains("newer version")
+}
+
+test "a list that fits into no file of its own is offered as the whole library, and the page says so" {
+    let app = opened(.Some(saved_games(1_001)))
+    let reply = copy_link(mut app)
     assert reply.html.contains("notes included")
     assert reply.html.contains("data-event=\"downloadList\"")
-    assert downloaded(mut long, .DownloadList)?.contains("catalog-100000")
+    assert send(mut app, .DownloadShared).commands == []
 }
 
 test "when the browser refuses to copy, the link is there to copy by hand" {

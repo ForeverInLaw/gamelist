@@ -19,6 +19,8 @@ pub enum Command {
     FetchGames { request: str, ids: Vec<u64> }
     /// Copy the address of this page with this fragment. Answered later by `LinkCopied` or `LinkRefused`.
     CopyLink { fragment: str }
+    /// Go to the address of this page with this fragment, as if by a link. `AddressChanged` follows.
+    OpenAddress { fragment: str }
     /// Put a text into a field.
     Fill { id: str, text: str }
     /// Empty the fields of a form.

@@ -36,7 +36,7 @@ const NOTHING_TO_LOAD: str = "Your list already has everything in this backup"
 const BACKUP_TOO_LARGE: str = "This file is too large to be a backup of a list. Your list has not changed."
 const FILE_NOT_READ: str = "This file could not be opened. Choose it again."
 const NOT_A_BACKUP: str = "This file is damaged or is not a gamelist backup. Your list has not changed."
-const NEWER_BACKUP: str = "This backup is from a newer version of this site. Reload the page and load it again."
+const NEWER_BACKUP: str = "This file is from a newer version of this site. Reload the page and load it again."
 
 fn backup_content(file: str, games: u64, playlists: u64) -> str {
     let of_games = if games == 1 { "1 game" } else { "$games games" }
@@ -165,7 +165,11 @@ const COPY_PLAYLIST_LINK: str = "Copy link to playlist"
 const LINK: str = "Link"
 const LINK_COPIED: str = "Link copied. Your notes are not in it."
 const LINK_REFUSED: str = "Copy this link. Your notes are not in it."
-const LINK_TOO_LONG: str = "This list is too long for a link. A file holds your whole library, notes included."
+const LIST_TOO_LONG: str = "This list is too long for a link. A file holds your whole library, notes included."
+const SHARED_FILE: str = "gamelist-shared.json"
+
+fn link_too_long() -> str { "This list is too long for a link. Send it as a file: your notes are not in it, and “$LOAD_BACKUP” opens it." }
+
 const DOWNLOAD_FILE: str = "Download file"
 
 // A list someone shared

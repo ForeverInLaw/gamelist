@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { addByHand } from "./by-hand.js";
 import { stubGames, stubSearch } from "./catalog.js";
-import { choose } from "./lists.js";
+import { choose, openList } from "./lists.js";
 
 const hades = { id: 113112, name: "Hades", year: 2020, platforms: ["PC"], genres: ["Indie"], cover: null };
 const doom = { id: 7351, name: "Doom", year: 2016, platforms: ["PC"], genres: ["Shooter"], cover: null };
@@ -86,6 +86,43 @@ test("without the clipboard the link is there, selected, to copy by hand", async
   expect(await page.evaluate(() => getSelection().toString())).toBe(link);
   await page.goto(link);
   await expect(shared(page).getByRole("heading")).toHaveText(["Hades"]);
+});
+
+test("a playlist too long for a link goes as a file, which another browser opens like a link", async ({ page, browser }) => {
+  // What cannot be compressed fills a link soon.
+  const own = Array.from({ length: 90 }, (_, n) => ({ name: `${n} ${crypto.randomUUID()}` }));
+  const entries = [hades, ...own].map((game, n) => ({ id: game.id ? `catalog-${game.id}` : `own-${n}`, game, added_at: n, note: "Only for me" }));
+  const games = Object.fromEntries(entries.map(({ id, added_at }) => [id, { at: 1, added_at }]));
+  const outside = { id: "outside", game: { name: "Outside" }, added_at: 1 };
+  const playlists = { p1: { created_at: 1, title: { at: 1, text: "Co-op" }, games } };
+  await page.goto("/");
+  await page.evaluate((text) => localStorage.setItem("gamelist", text), JSON.stringify({ schema: 8, entries: [...entries, outside], playlists }));
+  await page.reload();
+  await openList(page, "Co-op 91");
+  await choose(page, "Copy link to playlist");
+  await expect(status(page)).toContainText("your notes are not in it");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download file" }).click()]);
+
+  const theirs = await browser.newContext();
+  const friend = await theirs.newPage();
+  await stubGames(friend, [hades]);
+  await friend.goto("/");
+  await addByHand(friend, "Celeste");
+  await friend.keyboard.press("Escape");
+  await friend.getByLabel("Load backup").setInputFiles(await file.path());
+  await expect(friend.getByRole("heading", { name: "Co-op" })).toBeVisible();
+  await expect(shared(friend).getByRole("heading")).toHaveCount(91);
+  await expect(friend.getByRole("button", { name: "Load", exact: true })).toHaveCount(0);
+  await friend.goBack();
+  await expect(library(friend)).toHaveText(["Celeste"]);
+  await friend.goForward();
+  await friend.getByRole("button", { name: "Add 91 missing games" }).click();
+  await friend.getByRole("link", { name: "Go to your library" }).click();
+  await expect(library(friend)).toHaveCount(92);
+  await friend.reload();
+  await expect(library(friend)).toHaveCount(92);
+  expect(await friend.evaluate(() => localStorage.getItem("gamelist"))).not.toMatch(/Only for me|Outside/);
+  await theirs.close();
 });
 
 /** A clipboard that only this page has. */

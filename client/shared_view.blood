@@ -110,8 +110,9 @@ pub fn link_field(link: str) -> html.Html {
         """
 }
 
-pub fn file_form() -> html.Html {
+/// `event` says which file.
+pub fn file_form(event: str) -> html.Html {
     html"""
-        <form data-event="downloadList"><button>$DOWNLOAD_FILE</button></form>
+        <form data-event="$event"><button>$DOWNLOAD_FILE</button></form>
         """
 }

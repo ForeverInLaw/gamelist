@@ -7,7 +7,7 @@ const LINK_START: str = "#list="
 /// Links made before must stay readable, so raise it only when an older page would read a new link wrongly.
 const LINK_VERSION: u64 = 1
 
-/// A link is one message: Discord takes 2,000 characters (https://docs.discord.com/developers/resources/message) and
+/// Longer lists go into a file. A link is one message: Discord takes 2,000 characters (https://docs.discord.com/developers/resources/message) and
 /// Telegram 4,096 (https://core.telegram.org/bots/api#sendmessage); browsers take far more. The rest is for the address
 /// of the site.
 const LINK_LIMIT: u64 = 1_900
@@ -85,8 +85,8 @@ pub enum BadLink {
 @derive(Copy, Eq, Show)
 pub struct TooLong {}
 
-/// The fragment for these games. What the visitor wrote about them stays out.
-pub fn write_link(name: str, entries: Vec<Entry>) -> str fails { TooLong } {
+/// The fragment for these games, for a link or a file. What the visitor wrote about them stays out.
+pub fn write_list(name: str, entries: Vec<Entry>) -> str fails { TooLong } {
     if entries.len() > MOST_SHARED { fail TooLong {} }
     let packed = Packed { n: name.clone(), g: "" }
     for entry in entries {
@@ -97,9 +97,24 @@ pub fn write_link(name: str, entries: Vec<Entry>) -> str fails { TooLong } {
     let text = std.json.encode(packed)
     if text.len() > LONGEST_LIST { fail TooLong {} }
     let data = std.enc.base64_str(std.compress.deflate.deflate_zlib_level(std.bytes.of_str(text), 9), .UrlNoPad)
-    let link = "$LINK_START$data.$LINK_VERSION"
-    if link.len() > LINK_LIMIT { fail TooLong {} }
-    link
+    "$LINK_START$data.$LINK_VERSION"
+}
+
+pub fn fits_link(fragment: str) -> bool { fragment.len() <= LINK_LIMIT }
+
+/// A file that stands in for a link that would be too long. `list` tells it from a backup, and its value is the fragment.
+@derive(std.Json, Eq, Show)
+priv struct ListFile {
+    list: str
+}
+
+pub fn write_list_file(fragment: str) -> str { std.json.encode(ListFile { list: fragment.clone() }) }
+
+/// The fragment in the file of a list, if it can be read. Nothing when the file is something else.
+pub fn read_list_file(text: str) -> Option<str> fails { BadLink } {
+    let file = std.json.decode<ListFile>(text) catch { std.json.Bad { .. } => return .None }
+    if read_link(file.list)? is .None { fail .Damaged }
+    .Some(file.list)
 }
 
 /// Nothing when the address is not that of a shared list.
