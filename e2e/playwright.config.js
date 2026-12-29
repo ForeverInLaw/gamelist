@@ -14,7 +14,7 @@ export default defineConfig({
   projects: [
     { name: "chromium", use: { browserName: "chromium" } },
     { name: "firefox", use: { browserName: "firefox" } },
-    // Without a graphics card this one paints the light of the covers a few times a second, and Playwright waits for frames.
+    // Without a graphics card this one paints few frames a second, and Playwright waits for them.
     { name: "webkit", use: { browserName: "webkit" }, timeout: 60_000, expect: { timeout: 10_000 } },
   ],
 });

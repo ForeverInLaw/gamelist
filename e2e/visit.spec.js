@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addByHand, nameField } from "./by-hand.js";
-import { stubSearch } from "./catalog.js";
+import { stubGames, stubSearch } from "./catalog.js";
 import { phone } from "./phone.js";
 
 const MARKUP = `<img src=x onerror="alert(1)"> & "quotes"`;
@@ -25,6 +25,7 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
     { id: 1, name: "Hades", year: 2020, platforms: ["PC", "Switch"], genres: ["Indie"], cover: null },
     { id: 2, name: "Celeste", year: 2018, platforms: ["PC"], genres: ["Platform"], cover: null },
   ]);
+  await stubGames(page, []);
   await page.goto("/");
 
   await test.step("games are found and added from the keyboard", async () => {
