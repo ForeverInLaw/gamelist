@@ -10,13 +10,17 @@ pub enum Command {
     Download { name: str, text: str }
     /// Ask the server for games. Answered later by `SearchAnswered` with the same `request`.
     Search { request: str, text: str }
+    /// Ask the server for games by their ids in the catalog. Answered later by `GamesAnswered` with the same `request`.
+    FetchGames { request: str, ids: Vec<u64> }
+    /// Copy the address of this page with this fragment. Answered later by `LinkCopied` or `LinkRefused`.
+    CopyLink { fragment: str }
     /// Put a text into a field.
     Fill { id: str, text: str }
     /// Empty the fields of a form.
     ResetForm { id: str }
     /// Open a dialog over the page. The next page without it closes it.
     ShowModal { id: str }
-    /// Move the focus to an element, if the page shows it.
+    /// Move the focus to an element, if the page shows it. The text of a field that is only for copying is selected.
     Focus { id: str }
 }
 

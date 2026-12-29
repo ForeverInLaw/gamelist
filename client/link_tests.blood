@@ -1,0 +1,89 @@
+/// Sharing a list: what the button does, and what the link has in it.
+namespace client
+
+fn copy_link(mut app: App) -> Reply { send(mut app, .CopyLink) }
+
+/// The fragment the browser was told to copy.
+fn copied(reply: Reply) -> str fails { std.NotFound } {
+    for command in reply.commands {
+        if command is .CopyLink { fragment } { return fragment.clone() }
+    }
+    fail std.NotFound {}
+}
+
+/// The JSON inside a link.
+fn inside(link: str) -> str fails { std.NotFound, std.Malformed, std.compress.deflate.Error } {
+    let from = link.find("=")? + 1
+    let data = std.enc.base64_decode_vec(std.bytes.of_str(link[from..link.find(".")?]), .UrlNoPad)?
+    std.bytes.to_str(std.compress.deflate.inflate_raw(data[2..], 1_000_000)?)?.clone()
+}
+
+/// A saved library with so many games from the catalog, under ids of six digits and with every mix of status and rating.
+fn saved_games(count: u64) -> str {
+    let entries = [
+        "{\"id\":\"catalog-${n}\",\"game\":{\"id\":$n,\"name\":\"Game $n\"},\"added_at\":0,\"status\":\"${STATUSES[n % 5].key()}\",\"rating\":${n % 10 + 1}}"
+        for n in [100_000 + i * 7_919 % 400_000 for i in 0u64..count]
+    ]
+    "{\"schema\":8,\"entries\":[${std.text.join(entries, ",")}]}"
+}
+
+test "copying a link takes one press, is confirmed, and says that notes stay out" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let reply = copy_link(mut app)
+    assert copied(reply)?.starts_with("#list=")
+    assert !is_saving(reply)
+    assert send(mut app, .LinkCopied).html.contains("Link copied. Your notes are not in it.")
+}
+
+test "a link has nothing in it of the notes and of when a game was added" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades", "2020", "PC", "https://img.example/h.jpg")
+    let _ = send(mut app, .WriteNote { id: "a1", note: "Bob owes me this one" })
+    let _ = send(mut app, .SetStatus { id: "a1", status: .Playing })
+    let _ = send(mut app, .Rate { id: "a1", rating: "9" })
+    assert inside(copied(copy_link(mut app))?)?
+        == r#"{"g":"pI","m":[{"n":"Hades","y":2020,"p":["PC"],"c":"https://img.example/h.jpg"}]}"#
+}
+
+test "the link of a playlist holds only its games, in the order on the page, whatever the filter hides" {
+    let app = library_of(["One", "Two", "Three"])
+    let _ = create(mut app, "p1", "Co-op")
+    for id in ["a1", "a3"] { let _ = send(mut app, .SetInPlaylist { id: id.clone(), playlist: "p1", included: "on" }) }
+    let _ = send(mut app, .SortBy { sort: .Manual })
+    let _ = send(mut app, .MoveGame { id: "a1", to: .First })
+    let _ = send(mut app, .ShowStatus { status: .Dropped })
+    let reply = copy_link(mut app)
+    assert reply.html.contains("Copy link to playlist")
+    assert inside(copied(reply)?)? == r#"{"n":"Co-op","g":"ww","m":[{"n":"One"},{"n":"Three"}]}"#
+    assert show_library(mut app)?.html.contains("Copy link to library")
+}
+
+test "an empty list has no link" {
+    let app = opened(.None)
+    assert !send(mut app, .ShowAll).html.contains("Copy link")
+    assert copy_link(mut app).commands == []
+}
+
+test "a list that is too long for a link is offered as a file, and the page says what is in the file" {
+    let app = opened(.Some(saved_games(300)))
+    let link = copied(copy_link(mut app))?
+    assert link.len() <= 1_900
+
+    let long = opened(.Some(saved_games(900)))
+    let reply = copy_link(mut long)
+    assert reply.commands == []
+    assert reply.html.contains("too long for a link")
+    assert reply.html.contains("notes included")
+    assert reply.html.contains("data-event=\"downloadList\"")
+    assert downloaded(mut long, .DownloadList)?.contains("catalog-100000")
+}
+
+test "when the browser refuses to copy, the link is there to copy by hand" {
+    let app = opened(.None)
+    let _ = add(mut app, "a1", "Hades")
+    let reply = send(mut app, .LinkRefused { link: "https://site.example/#list=abc.1" })
+    assert reply.html.contains("value=\"https://site.example/#list=abc.1\"")
+    assert reply.html.contains("Your notes are not in it.")
+    assert reply.commands == [.Focus { id: "list-link" }]
+}

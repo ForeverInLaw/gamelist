@@ -7,7 +7,13 @@ const UNDO_BUTTON: str = "undo-remove"
 
 pub fn page(app: App) -> html.Html {
     let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
-    let body = if app.blocked is .Some(blocked) { blocked_page(blocked, app.library) } else { editor(app) }
+    let body = if app.shared is .Some(shared) {
+        guest_page(app, shared)
+    } else if app.blocked is .Some(blocked) {
+        blocked_page(blocked, app.library)
+    } else {
+        editor(app)
+    }
     html"""
         <h1>$TITLE</h1>
         $recovered
@@ -19,6 +25,15 @@ pub fn page(app: App) -> html.Html {
 priv fn alert(text: str) -> html.Html {
     html"""
         <p role="alert">$text</p>
+        """
+}
+
+/// A shared list, with what concerns the visitor's own on top.
+priv fn guest_page(app: App, shared: Shared) -> html.Html {
+    html"""
+        ${save_warning(app.saving)}
+        ${shared_page(shared, app.library, app.blocked is .Some(_), app.failed_covers)}
+        ${toast(app.notice)}
         """
 }
 
@@ -35,6 +50,7 @@ priv fn editor(app: App) -> html.Html {
         ${if app.open_listed() is .Some(open) { playlist_head(open, app.renaming, app.error_in(RENAME_FIELD)) } else { html.Html.empty() }}
         ${navigation(list, app.filter)}
         ${if list.entries.is_empty() { html.Html.empty() } else { sort_control(list.order) }}
+        ${if list.entries.is_empty() { html.Html.empty() } else { copy_link_form(app.playlist is .Some(_)) }}
         ${library_section(list, app.filter, app.open_listed(), app.failed_covers)}
         ${toast(app.notice)}
         ${open_game(app, in_card)}
@@ -49,7 +65,7 @@ priv fn open_game(app: App, warning: html.Html) -> html.Html {
 
 /// The status element is always there, because screen readers announce only changes inside it.
 priv fn toast(notice: Option<Notice>) -> html.Html {
-    let (text, undo) = match notice {
+    let (text, action) = match notice {
         .Some(.Added { name }) => (added_notice(name), html.Html.empty())
         .Some(.AddedTo { name, playlist }) => (added_to_notice(name, playlist), html.Html.empty())
         .Some(.TakenOut { name, playlist, .. }) => (taken_out_notice(name, playlist), undo_form())
@@ -58,12 +74,16 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
         .Some(.PlaylistCreated { name }) => (playlist_created_notice(name), html.Html.empty())
         .Some(.Moved { name, status }) => (moved_notice(name, status), html.Html.empty())
         .Some(.Placed { name, place, count }) => (placed_notice(name, place, count), html.Html.empty())
+        .Some(.SharedAdded { added, .. }) => (shared_added_notice(added), undo_form())
+        .Some(.LinkCopied) => (LINK_COPIED, html.Html.empty())
+        .Some(.LinkRefused { link }) => (LINK_REFUSED, link_field(link))
+        .Some(.LinkTooLong) => (LINK_TOO_LONG, file_form())
         .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
         _ => ("", html.Html.empty())
     }
     html"""
-        <div id="toast"><p id="status" role="status">$text</p>$undo</div>
+        <div id="toast"><p id="status" role="status">$text</p>$action</div>
         """
 }
 

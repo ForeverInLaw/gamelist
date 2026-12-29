@@ -8,7 +8,10 @@ namespace client
 pub enum Event {
     /// The page has loaded; `stored` is the saved document, if there is one. `after_crash` means the
     /// module stopped mid-event and the browser started it again.
-    Opened { stored: Option<str>, after_crash: bool = false }
+    /// `fragment` is the part of the address from `#` on.
+    Opened { stored: Option<str>, after_crash: bool = false, fragment: str = "" }
+    /// Another `fragment` in the same page: a link was followed, or the visitor went back or forward.
+    AddressChanged { fragment: str }
     /// Another tab has changed the saved document, or it was wiped.
     Stored { document: Option<str> }
     /// The last `Save` was carried out.
@@ -31,6 +34,19 @@ pub enum Event {
     NameByHand
     /// The fields as they were typed.
     AddManualGame { name: str, year: str = "", platform: str = "", cover: str = "" }
+    /// Share the list on the page.
+    CopyLink
+    /// How the `CopyLink` command went; `link` is the whole address.
+    LinkCopied
+    LinkRefused { link: str }
+    /// What the server said to the `FetchGames` command with this `request`, like `SearchAnswered`.
+    GamesAnswered { request: str, status: u32, body: str = "" }
+    /// Ask again for the games of the shared list.
+    RetryShared
+    /// Add a game of the shared list; `place` is where it is in the list, from 0.
+    AddShared { place: str }
+    /// Add all of them that are not in the library.
+    AddAllShared
     ShowAll
     ShowStatus { status: Status }
     ShowLibrary

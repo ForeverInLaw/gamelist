@@ -105,6 +105,41 @@ fn playlist_deleted_elsewhere_notice(name: str) -> str { "$name was deleted in a
 fn added_to_notice(name: str, playlist: str) -> str { "Added $name to $playlist" }
 fn taken_out_notice(name: str, playlist: str) -> str { "Removed $name from $playlist" }
 
+// Sharing a list
+const COPY_LIBRARY_LINK: str = "Copy link to library"
+const COPY_PLAYLIST_LINK: str = "Copy link to playlist"
+const LINK: str = "Link"
+const LINK_COPIED: str = "Link copied. Your notes are not in it."
+const LINK_REFUSED: str = "Copy this link. Your notes are not in it."
+const LINK_TOO_LONG: str = "This list is too long for a link. A file holds your whole library, notes included."
+const DOWNLOAD_FILE: str = "Download file"
+
+// A list someone shared
+const SHARED_WITH_YOU: str = "Shared with you"
+const SHARED_LIBRARY: str = "Shared library"
+const SHARED_GAMES: str = "Shared games"
+const GO_HOME: str = "Go to your library"
+const DAMAGED_LINK: str = "This link is damaged or incomplete. Ask for a new one."
+const NEWER_LINK: str = "This link was made by a newer version of this site. Reload the page to open it."
+const SHARED_BLOCKED: str = "Your own list could not be read, so nothing can be added to it."
+const LOADING_SHARED: str = "Loading games…"
+const SHARED_BUSY: str = "Too many requests at once. Wait a moment to load the rest."
+const SHARED_UNAVAILABLE: str = "The game catalog is unavailable right now, so some games are missing here."
+
+fn gone_notice(count: u64) -> str {
+    match count {
+        0 => ""
+        1 => "1 game is no longer in the catalog."
+        _ => "$count games are no longer in the catalog."
+    }
+}
+
+fn add_missing(count: u64) -> str { if count == 1 { "Add 1 missing game" } else { "Add $count missing games" } }
+
+fn shared_added_notice(added: Vec<Entry>) -> str {
+    if added.len() == 1 { added_notice(added[0].game.name) } else { "Added ${added.len()} games" }
+}
+
 // The card
 const CLOSE: str = "Close"
 const STATUS: str = "Status"

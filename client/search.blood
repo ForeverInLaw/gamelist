@@ -53,12 +53,17 @@ priv fn is_too_short(text: str) -> bool {
 fn App.take_answer(mut app: App, request: str, status: u32, body: str) -> Vec<Command> {
     if app.search.waiting != .Some(request.clone()) { return [] }
     app.search.waiting = .None
-    app.search.outcome = match status {
+    app.search.outcome = read_answer(status, body)
+    []
+}
+
+/// What the server said about games. The body counts only with status 200.
+fn read_answer(status: u32, body: str) -> Outcome {
+    match status {
         200 => read_games(body)
         429 => .Busy
         _ => .Unavailable
     }
-    []
 }
 
 priv fn read_games(body: str) -> Outcome {

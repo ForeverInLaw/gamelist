@@ -1,0 +1,114 @@
+/// The page of a shared list, and the way to share one.
+namespace client
+
+const SHARED: str = "shared"
+const ADD_ALL_SHARED: str = "add-all-shared"
+const LINK_FIELD: str = "list-link"
+
+/// The id of the button that adds the game in this place of the list.
+pub fn shared_button(at: u64) -> str { "add-shared-$at" }
+
+/// In place of the editor, so that nothing here can be taken for the visitor's own list. `library` says which of the games
+/// they have; `blocked` that it cannot be read or changed.
+pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
+    match shared {
+        .Unreadable(reason) => html"""
+            ${alert(if reason == .Newer { NEWER_LINK } else { DAMAGED_LINK })}
+            ${way_home()}
+            """
+        .Open(list) => html"""
+            <section id="$SHARED" aria-labelledby="shared-name">
+                <header>
+                    <p>$SHARED_WITH_YOU</p>
+                    <h2 id="shared-name">${if list.name.is_empty() { SHARED_LIBRARY.clone() } else { list.name.clone() }}</h2>
+                    ${way_home()}
+                </header>
+                ${if blocked { alert(SHARED_BLOCKED) } else { html.Html.empty() }}
+                <p id="shared-status" aria-live="polite">${list.summary()}</p>
+                ${retry_form(list.failure)}
+                ${if blocked { html.Html.empty() } else { add_all_form(list, library) }}
+                <ul id="shared-games" aria-label="$SHARED_GAMES">
+                    ${[shared_tile(list.games[at], at, library, blocked, failed_covers) for at in 0..list.games.len()]}
+                </ul>
+            </section>
+            """
+    }
+}
+
+/// A link, because the visitor's own list is another address: going back leads here again.
+priv fn way_home() -> html.Html {
+    html"""
+        <a id="leave-shared" href="#">$GO_HOME</a>
+        """
+}
+
+priv fn SharedList.summary(list: SharedList) -> str {
+    if list.waiting is .Some(_) { return LOADING_SHARED }
+    match list.failure {
+        .Busy => SHARED_BUSY
+        .Unavailable => SHARED_UNAVAILABLE
+        _ => gone_notice([game.status for game in list.games if game.found is .Gone].len())
+    }
+}
+
+priv fn retry_form(failure: Outcome) -> html.Html {
+    if failure == .Blank { return html.Html.empty() }
+    html"""
+        <form data-event="retryShared"><button>$TRY_AGAIN</button></form>
+        """
+}
+
+/// Waits for the last answer, because it says how many games it is about.
+priv fn add_all_form(list: SharedList, library: Library) -> html.Html {
+    let count = list.missing(library).len()
+    if count == 0 || list.waiting is .Some(_) { return html.Html.empty() }
+    html"""
+        <form data-event="addAllShared"><button id="$ADD_ALL_SHARED">${add_missing(count)}</button></form>
+        """
+}
+
+priv fn shared_tile(shared: SharedGame, at: u64, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
+    let .Known(game) = shared.found else { return html.Html.empty() }
+    let opinion = status_name(shared.status)
+    if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
+    html"""
+        <li id="shared-$at" data-status="${shared.status.key()}">
+            ${cover(game, failed_covers)}
+            <h3>${game.name}</h3>
+            ${details(game)}
+            <p>$opinion</p>
+            ${if blocked { html.Html.empty() } else { add_shared_form(game, at, library.knows(game)) }}
+        </li>
+        """
+}
+
+/// The button stays when the game is added: it has the focus.
+priv fn add_shared_form(game: Game, at: u64, known: bool) -> html.Html {
+    let button = html.Attrs.new().set("name", "place").set("value", "$at").aria("label", add_label(game, known, IN_LIBRARY))
+    if known { button = button.aria("disabled", "true") }
+    html"""
+        <form data-event="addShared">
+            <button id="${shared_button(at)}" $button>${if known { IN_LIBRARY } else { ADD }}</button>
+        </form>
+        """
+}
+
+/// Copies the link to the list on the page.
+pub fn copy_link_form(in_playlist: bool) -> html.Html {
+    html"""
+        <form id="copy-link" data-event="copyLink"><button>${if in_playlist { COPY_PLAYLIST_LINK } else { COPY_LIBRARY_LINK }}</button></form>
+        """
+}
+
+/// To copy by hand.
+pub fn link_field(link: str) -> html.Html {
+    html"""
+        <input id="$LINK_FIELD" readonly aria-label="$LINK" value="$link">
+        """
+}
+
+pub fn file_form() -> html.Html {
+    html"""
+        <form data-event="downloadList"><button>$DOWNLOAD_FILE</button></form>
+        """
+}

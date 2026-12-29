@@ -18,6 +18,8 @@ pub struct App {
     /// What was wrong with the name of a playlist when it was last sent.
     priv name_error: Option<NameError> = .None
     priv search: Search = Search {}
+    /// The list of someone else that the page shows in place of the visitor's own.
+    priv shared: Option<Shared> = .None
     /// The id of the game whose card is open.
     priv card: Option<str> = .None
     /// The ids of the games on the page when it was opened, for the way back to the nearest one.
@@ -46,6 +48,11 @@ pub enum Notice {
     PlaylistDeleted { id: str, name: str }
     /// Another tab deleted the playlist that was open here.
     PlaylistDeletedElsewhere { name: str }
+    /// Added from a shared list, all by one press of `button`.
+    SharedAdded { added: Vec<Entry>, button: str }
+    LinkCopied
+    LinkRefused { link: str }
+    LinkTooLong
     /// Another tab removed the game while its card was open here.
     RemovedElsewhere { name: str }
 }
@@ -68,7 +75,12 @@ pub fn App.step(mut app: App, move event: Event, move context: Context) -> Reply
 priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Command> {
     let now = context.now
     match move event {
-        .Opened { stored, after_crash } => app.open(stored, after_crash)
+        .Opened { stored, after_crash, fragment } => {
+            let commands = app.open(stored, after_crash)
+            commands.append_move(app.open_address(fragment, context))
+            commands
+        }
+        .AddressChanged { fragment } => app.change_address(fragment, context)
         .Stored { document } => app.hear_of(document)
         .Saved => app.save_done()
         .SaveFailed => app.save_refused()
@@ -81,6 +93,13 @@ priv fn App.handle(mut app: App, move event: Event, context: Context) -> Vec<Com
         .NameByHand => app.name_by_hand()
         .AddManualGame { name, year, platform, cover } =>
             app.add_manual(ManualForm { name, year, platform, cover }, context)
+        .CopyLink => app.copy_link()
+        .LinkCopied => app.link_copied()
+        .LinkRefused { link } => app.link_refused(link)
+        .GamesAnswered { request, status, body } => app.take_shared_answer(request, status, body, context)
+        .RetryShared => app.retry_shared(context)
+        .AddShared { place } => app.add_shared(place, context)
+        .AddAllShared => app.add_all_shared(context)
         .ShowAll => app.show(.All)
         .ShowStatus { status } => app.show(.Only(status))
         .ShowLibrary => app.show_library()
@@ -241,6 +260,10 @@ priv fn App.undo_remove(mut app: App, now: u64) -> Vec<Command> {
         .Some(.TakenOut { out, .. }) => {
             app.notice = .None
             app.undo_take_out(out, now)
+        }
+        .Some(.SharedAdded { added, button }) => {
+            app.notice = .None
+            app.undo_shared(added, button)
         }
         .Some(.PlaylistDeleted { id, .. }) => {
             app.notice = .None
