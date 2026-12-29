@@ -23,7 +23,7 @@ test "games are found by their ids, whatever their type, and unknown ids are lef
         http.ClientStubCtrl.on_post(GAMES, 200, "[$DOOM,$HADES]")
         let reply = games_by("113112,999999999,7351")?
         assert reply.status == 200
-        assert reply.body_text()? == r#"[{"id":7351,"name":"Doom","year":2016,"platforms":["PC"],"genres":["Shooter"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co1nc7.jpg"},{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg"}]"#
+        assert reply.body_text()? == r#"[{"id":7351,"name":"Doom","year":2016,"platforms":["PC"],"genres":["Shooter"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co1nc7.jpg","art":null},{"id":113112,"name":"Hades","year":2020,"platforms":["PC","Switch"],"genres":["Role-playing (RPG)","Indie"],"cover":"https://images.igdb.com/igdb/image/upload/t_cover_big/co39vc.jpg","art":null}]"#
         assert reply.header("Cache-Control") == .Some("no-store")
         let questions = asked_by_ids()
         assert questions.len() == 1
@@ -86,6 +86,24 @@ test "games by ids tell a catalog that fails from ids it does not know" {
             http.ClientStubCtrl.on_post(GAMES, status, "")
             let reply = games_by("113112")?
             assert reply.status == wanted
+        }
+    }
+}
+
+test "the wide picture is key art without the name, else other art, else a screenshot, and never a small or upright one" {
+    let key_art = r#"{"image_id":"key","width":1920,"height":1080,"artwork_type":2}"#
+    let artwork = r#"{"image_id":"other","width":3840,"height":2160,"artwork_type":1}"#
+    let with_name = r#"{"image_id":"name","width":3840,"height":2160,"artwork_type":3}"#
+    let small = r#"{"image_id":"small","width":800,"height":450,"artwork_type":2}"#
+    let upright = r#"{"image_id":"upright","width":1400,"height":2100,"artwork_type":2}"#
+    let banner = r#"{"image_id":"banner","width":3840,"height":1240,"artwork_type":2}"#
+    let cases = [("$with_name,$artwork,$key_art", "t_1080p/key.jpg"), ("$small,$upright,$artwork", "t_1080p/other.jpg"),
+                 (banner, "t_1080p_2x/banner.jpg"), ("$with_name,$small", "t_1080p/shot.jpg")]
+    for (artworks, picture) in cases {
+        provide { Offline, http.Client.Stub(.empty()), Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+            http.ClientStubCtrl.on_post(TWITCH, 200, token("t1"))
+            http.ClientStubCtrl.on_post(GAMES, 200, "[{\"id\":1,\"name\":\"Doom\",\"artworks\":[$artworks],\"screenshots\":[{\"image_id\":\"shot\",\"width\":1920,\"height\":1080}]}]")
+            assert games_by("1")?.body_text()?.contains("\"art\":\"https://images.igdb.com/igdb/image/upload/$picture\"")
         }
     }
 }

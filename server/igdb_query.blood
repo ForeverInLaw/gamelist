@@ -4,7 +4,10 @@ namespace server
 const LONGEST_TEXT: u64 = 100
 const MOST_WORDS: u64 = 8
 
-const FIELDS: str = "name,total_rating_count,cover.image_id,first_release_date,platforms.abbreviation,platforms.name,genres.name"
+const FIELDS: str = "name,total_rating_count,cover.image_id,artworks.image_id,artworks.width,artworks.height,artworks.artwork_type,first_release_date,platforms.abbreviation,platforms.name,genres.name"
+
+/// Only for games asked for by their ids: a search has so many games that these would make the answer several times longer.
+const SCREENSHOTS: str = "screenshots.image_id,screenshots.width,screenshots.height"
 
 /// Main games, standalone expansions, remakes, remasters, expanded games and ports. An edition points
 /// at the game it is a version of; remakes and remasters stay even when they do.

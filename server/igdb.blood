@@ -13,7 +13,7 @@ pub layer Catalog.Igdb: Catalog needs { http.Client, Twitch, Pace, std.sys.Stdio
         if ids.is_empty() { return [] }
         let list = std.text.join(["$id" for id in ids], ",")
         // Without a limit IGDB sends 10. The type does not matter here: whoever has the id wants that game.
-        let rows: Vec<Row> = ask("games", "fields $FIELDS; where id = ($list); limit 500;")?
+        let rows: Vec<Row> = ask("games", "fields $FIELDS,$SCREENSHOTS; where id = ($list); limit 500;")?
         [row.snapshot() for row in rows]
     }
 }
@@ -41,6 +41,8 @@ priv struct Row {
     /// Unix seconds.
     first_release_date: Option<i64> = .None
     cover: Option<Cover> = .None
+    artworks: Vec<Picture> = []
+    screenshots: Vec<Picture> = []
     platforms: Vec<Platform> = []
     genres: Vec<Genre> = []
 }
@@ -48,6 +50,14 @@ priv struct Row {
 @derive(std.Json)
 priv struct Cover {
     image_id: str
+}
+
+@derive(std.Json)
+priv struct Picture {
+    image_id: str
+    width: u64 = 0
+    height: u64 = 0
+    artwork_type: u64 = 0
 }
 
 @derive(std.Json)
@@ -103,9 +113,50 @@ priv fn Row.snapshot(row: Row) -> Game {
         year: if row.first_release_date is .Some(seconds) { year_of(seconds) } else { .None },
         platforms: [p.abbreviation.clone() ?? p.name.clone() for p in row.platforms],
         genres: [g.name.clone() for g in row.genres],
-        cover: if row.cover is .Some(cover) { cover_url(cover.image_id) } else { .None },
+        cover: if row.cover is .Some(cover) { image_url("t_cover_big", cover.image_id) } else { .None },
+        art: row.art(),
     }
 }
+
+/// Of the types in https://api-docs.igdb.com/#artwork-type the ones that are pictures without the game's name.
+const ARTWORK: u64 = 1
+const KEY_ART: u64 = 2
+
+/// The picture that fills a wide screen best: key art, then any other artwork, then a screenshot.
+priv fn Row.art(row: Row) -> Option<str> {
+    let best: Option<Picture> = .None
+    let most: u64 = 0
+    for picture in row.artworks {
+        if picture.artwork_type != KEY_ART && picture.artwork_type != ARTWORK { continue }
+        let fit = picture.fit()
+        if fit == 0 { continue }
+        let points = fit + (if picture.artwork_type == KEY_ART { 10u64 } else { 0u64 })
+        if points > most {
+            most = points
+            best = .Some(picture.clone())
+        }
+    }
+    if best is .None {
+        for picture in row.screenshots {
+            if best is .None && picture.fit() > 0 { best = .Some(picture.clone()) }
+        }
+    }
+    let .Some(picture) = best else { return .None }
+    // A banner covers a screen by its height, so it needs more of the width.
+    image_url(if picture.is_banner() { "t_1080p_2x" } else { "t_1080p" }, picture.image_id)
+}
+
+/// How well the shape and the size suit a wide screen; 0 for not at all.
+priv fn Picture.fit(picture: Picture) -> u64 {
+    if picture.width < 1200 || picture.height < 560 { return 0 }
+    if picture.width * 10 < picture.height * 13 { return 0 }
+    let points: u64 = 1
+    if !picture.is_banner() { points += 2 }
+    if picture.width >= 1900 { points += 2 }
+    points
+}
+
+priv fn Picture.is_banner(picture: Picture) -> bool { picture.width * 10 > picture.height * 23 }
 
 priv fn year_of(seconds: i64) -> Option<u32> {
     let day = seconds.div_floor(86_400)
@@ -116,11 +167,11 @@ priv fn year_of(seconds: i64) -> Option<u32> {
 }
 
 /// Sizes: https://api-docs.igdb.com/#images. JPEG is the lightest of the formats on offer.
-priv fn cover_url(image_id: str) -> Option<str> {
+priv fn image_url(size: str, image_id: str) -> Option<str> {
     for byte in std.bytes.of_str(image_id) {
         if !std.text.is_ascii_alnum(byte) && byte != '_' { return .None }
     }
-    .Some("https://images.igdb.com/igdb/image/upload/t_cover_big/$image_id.jpg")
+    .Some("https://images.igdb.com/igdb/image/upload/$size/$image_id.jpg")
 }
 
 /// Asks IGDB, with a new token if it refuses the one in use.
