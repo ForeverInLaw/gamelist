@@ -8,8 +8,9 @@ services:
     init: true
     # TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET, which only the server may know. Without them there is no search.
     env_file: [{ path: .env, required: false }]
-    # Only the tunnel below reaches this port. There the server believes the address of the visitor that Cloudflare names.
-    environment: { TUNNEL_PORT: 8081 }
+    # Only the tunnel below reaches this port, and without it there is none. There the server believes the address of the
+    # visitor that Cloudflare names.
+    environment: { TUNNEL_PORT: "${COMPOSE_PROFILES:+8081}" }
     # A request's own time limit does not cover the name lookup, which would otherwise take up to 20 seconds.
     dns_opt: ["timeout:1", "attempts:1"]
     # Never published on a public address: a tunnel is the only way in.

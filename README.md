@@ -27,11 +27,11 @@ By default all visitors count as one, because on the published port anyone can w
 
 ### Behind a Cloudflare Tunnel
 
-The site has a second port, 8081, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
+With the tunnel the site has a second port, 8081, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
 
 1. Put `TUNNEL_TOKEN=...` into `.env.tunnel` next to `compose.yaml`, readable only by its owner.
 2. In Cloudflare, point the public hostname of the tunnel at `http://site:8081`, not at 8080. Leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off. Turn on "Always Use HTTPS": over plain HTTP browsers withhold a function that the page needs.
-3. `docker compose --profile tunnel up --detach --build --wait` starts the site and the tunnel. `scripts/remote.sh deploy` does the same once the file is there.
+3. `COMPOSE_PROFILES=tunnel docker compose up --detach --build --wait` starts the site and the tunnel; with `--profile` the port would stay closed. `scripts/remote.sh deploy` does the same once the file is there.
 
 Never add 8081 to `ports`, and let no other container join the project's network: whoever reaches this port can pretend to be any visitor.
 
@@ -51,7 +51,7 @@ bash scripts/remote.sh blood test client
 bash scripts/remote.sh deploy              # builds and starts the site in /opt/gamelist
 ```
 
-Deploying takes the files as they are in the working tree. To return to an earlier version, `git switch --detach` to its commit and deploy again. A list saved by a newer version may be unreadable to an older one; the page then says so and leaves the list as it is.
+Deploying takes the files as they are in the working tree. To return to an earlier version, `git switch --detach` to its commit and deploy again. Versions without the `tunnel` service in `compose.yaml` are an exception: their script deletes `.env.tunnel` and leaves the domain without a site, so `git revert` the later changes instead and keep the tunnel. A list saved by a newer version may be unreadable to an older one; the page then says so and leaves the list as it is.
 
 After a change to `deps` in a `package.blood`, run `blood pkg lock` in the toolchain and commit `package.lock`.
 
