@@ -18,7 +18,7 @@
 #library[data-motion-shade] .tools { z-index: var(--layer-lit); }
 @media (hover: hover) { #library[data-motion-shade] li:not([data-motion-lit]) .rating { opacity: 0; } }
 #library[data-motion-shade] li:not([data-motion-lit]) [data-cover]:has(span.cover) { z-index: var(--layer-lit); }
-#library[data-motion-shade] li:not([data-motion-lit]) span.cover { background: #0e0e0e; color: #9a9a9a; }
+#library[data-motion-shade] li:not([data-motion-lit]) span.cover { background: var(--slab-shaded); color: var(--text-shaded); }
 
 #library img, .posters .cover { transition: opacity var(--duration-fast) ease, filter var(--duration-fast) ease; }
 #library [data-cover] button { transition: scale var(--duration-press) var(--ease-out); }
@@ -38,11 +38,11 @@ button, .rate label { transition: background-color var(--duration-quick) ease, c
 @starting-style { .menu:popover-open { opacity: 0; scale: 0.96; } }
 
 /* Waiting: the lamp breathes. An answer that comes at once is not preceded by it. */
-.blank { animation: come 200ms 200ms backwards; }
-.blank .cover { animation: breathe 1.2s ease-in-out infinite alternate; }
+.blank { animation: come var(--duration-blank) var(--duration-blank) backwards; }
+.blank .cover { animation: breathe var(--duration-breath) ease-in-out infinite alternate; }
 @keyframes come { from { opacity: 0; } }
 @keyframes breathe { to { opacity: 0.45; } }
-[data-busy] { animation: pass 1.1s linear infinite; }
+[data-busy] { animation: pass var(--duration-pass) linear infinite; }
 @keyframes pass { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
 @media (max-width: 47.99em) {
@@ -66,7 +66,7 @@ button, .rate label { transition: background-color var(--duration-quick) ease, c
 @media (prefers-reduced-motion: reduce) {
   :is(#bar, #desk, #shared, .card, .notice, #toast) button:active, .main-button:active, .posters [data-cover] { scale: none !important; }
   .blank .cover { animation: none; }
-  [data-busy] { animation: breathe 1.2s ease-in-out infinite alternate; }
+  [data-busy] { animation: breathe var(--duration-breath) ease-in-out infinite alternate; }
   #toast { transform: none !important; }
   .menu, #views ul { scale: none !important; translate: none !important; }
 }

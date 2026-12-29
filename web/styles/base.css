@@ -1,6 +1,6 @@
 /* The page and the parts every screen is made of. */
 *, ::before, ::after { box-sizing: border-box; }
-:root { color-scheme: dark; scrollbar-color: #5a5a5a var(--wall); scrollbar-width: thin; }
+:root { color-scheme: dark; scrollbar-color: var(--thumb) var(--wall); scrollbar-width: thin; }
 html { background: var(--wall); overflow-y: scroll; scroll-padding: calc(var(--bar) + 1rem) 0 6rem; -webkit-text-size-adjust: 100%; }
 html:has(dialog[open]) { overflow: hidden; }
 body:has(dialog[open]) { padding-inline-end: var(--scrollbar, 0); }

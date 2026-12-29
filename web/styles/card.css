@@ -1,5 +1,5 @@
 /* One game over the whole screen: its cover on one side throws light across the other. */
-#card { background: #000; border: 0; color: inherit; display: block; height: 100dvh; inset: 0; margin: 0; max-height: none; max-width: none; overflow: hidden auto; overscroll-behavior: contain; padding: 0; position: fixed; scrollbar-width: none; width: 100%; z-index: var(--layer-ghost); }
+#card { background: var(--wall); border: 0; color: inherit; display: block; height: 100dvh; inset: 0; margin: 0; max-height: none; max-width: none; overflow: hidden auto; overscroll-behavior: contain; padding: 0; position: fixed; scrollbar-width: none; width: 100%; z-index: var(--layer-ghost); }
 #card::backdrop { background: none; }
 /* The light is under the dialog, once there is one. */
 :root[data-motion-light] #card { background: none; }
@@ -28,14 +28,14 @@
 .rate label:first-of-type:has(:checked) { color: var(--text); }
 .rate input { cursor: pointer; inset: 0; margin: 0; opacity: 0; position: absolute; }
 /* Lit up to the rating given. */
-.rate label:nth-of-type(n + 2):is(:has(:checked), :has(~ label :checked)) { background: var(--lamp); color: #000; font-weight: 700; }
+.rate label:nth-of-type(n + 2):is(:has(:checked), :has(~ label :checked)) { background: var(--lamp); color: var(--on-paper); font-weight: 700; }
 .rate label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; z-index: 1; }
 
 #card-playlists-toggle { min-height: var(--touch); overflow-wrap: anywhere; text-align: start; }
 #card-playlists { min-width: 17rem; }
 
 .note label { color: var(--text-dim); display: block; font-size: var(--size-small); }
-.note textarea { background: none; border-bottom: 1px solid rgb(255 255 255 / 0.45); border-radius: 0; field-sizing: content; max-height: 7.5em; min-height: var(--touch); padding: 9px 0; resize: none; }
+.note textarea { background: none; border-bottom: 1px solid var(--line); border-radius: 0; field-sizing: content; max-height: 7.5em; min-height: var(--touch); padding: 9px 0; resize: none; }
 .note textarea:focus { border-color: var(--lamp); box-shadow: 0 1px 0 var(--lamp); outline: 0; }
 #note-full:not(:empty) { font-size: var(--size-small); padding-top: var(--space-1); }
 .card .remove button { color: var(--text-dim); min-height: var(--touch); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -58,11 +58,11 @@
 @media (max-aspect-ratio: 6/5) {
   .card { --cover: min(100vw, 66dvh); --title: 17dvh; align-content: start; display: flex; flex-direction: column; height: auto; min-height: 100%; padding: calc(var(--cover) * 4 / 3 - 9rem) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom)); }
   .card-cover { aspect-ratio: 3 / 4; inset: 0 auto auto 50%; translate: -50%; }
-  .card::after { background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 10rem, #000 17rem, #000 19rem, rgb(0 0 0 / 0.55) 34rem); height: auto; top: calc(var(--cover) * 4 / 3 - 19rem); }
+  .card::after { background: linear-gradient(transparent, var(--shade) 10rem, var(--wall) 17rem, var(--wall) 19rem, rgb(0 0 0 / 0.55) 34rem); height: auto; top: calc(var(--cover) * 4 / 3 - 19rem); }
   .card h2 { font-size: clamp(2.5rem, 13vw, 5rem); padding: 0; }
   .card-controls { max-width: none; padding: var(--space-4) 0 0; }
   .card-close { left: 12px; position: absolute; top: max(12px, env(safe-area-inset-top)); }
-  .card-close button { background: #000; border-radius: var(--radius); font-size: 0; justify-content: center; width: var(--touch); }
+  .card-close button { background: var(--wall); border-radius: var(--radius); font-size: 0; justify-content: center; width: var(--touch); }
   /* Each figure is as wide as a finger needs; the way to take the rating back goes under them. */
   .rate fieldset { grid-template-columns: repeat(10, 1fr); }
   .rate label { min-height: 3.25rem; }

@@ -1,6 +1,6 @@
 /* What the page tells on its own accord. */
 /* On screen wherever the page is scrolled to: a removal must not make it jump. */
-#toast { align-items: center; background: var(--paper); border-radius: 4px; bottom: var(--space-5); color: var(--on-paper); display: flex; font-weight: 600; left: 50%; max-width: calc(100vw - 2rem); min-height: 48px; padding: 0 var(--space-4); position: fixed; translate: -50%; width: max-content; z-index: var(--layer-toast); }
+#toast { align-items: center; background: var(--paper); border-radius: var(--radius-panel); bottom: var(--space-5); color: var(--on-paper); display: flex; font-weight: 600; left: 50%; max-width: calc(100vw - 2rem); min-height: 48px; padding: 0 var(--space-4); position: fixed; translate: -50%; width: max-content; z-index: var(--layer-toast); }
 /* The card shows what has changed, and covers this. */
 :is(#toast:has(#status:empty), main:has(dialog[open]) #toast) { visibility: hidden; }
 #toast > input { background: none; border-bottom: 1px solid; border-radius: 0; flex: 1; margin-block: var(--space-1); min-width: 0; }
@@ -9,9 +9,9 @@
 /* Something is still going on. The compositor moves this, so it goes on while the page itself is at work. */
 #toast { overflow: hidden; }
 [data-busy] { background: currentColor; bottom: 0; height: 3px; left: 0; position: absolute; width: 100%; }
-#undo button:focus-visible { outline-color: #000; outline-offset: -4px; }
+#undo button:focus-visible { outline-color: var(--on-paper); outline-offset: -4px; }
 
-#app > [role=alert], .notice, #failure, noscript { background: var(--paper); border-radius: 4px; color: var(--on-paper); display: flex; flex-wrap: wrap; font-weight: 600; gap: var(--space-3) var(--space-4); margin: 0 var(--gutter) var(--space-4); padding: var(--space-3) var(--space-4); position: relative; z-index: var(--layer-bar); }
+#app > [role=alert], .notice, #failure, noscript { background: var(--paper); border-radius: var(--radius-panel); color: var(--on-paper); display: flex; flex-wrap: wrap; font-weight: 600; gap: var(--space-3) var(--space-4); margin: 0 var(--gutter) var(--space-4); padding: var(--space-3) var(--space-4); position: relative; z-index: var(--layer-bar); }
 #failure[hidden] { display: none; }
 .notice { align-items: center; }
 .notice [role=alert] { flex: 1 1 24rem; max-width: 60ch; }

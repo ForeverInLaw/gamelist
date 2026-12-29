@@ -1,7 +1,7 @@
 /* The top of the page: its name, the navigation, the search. */
 #bar { align-items: center; column-gap: var(--space-5); display: flex; flex-wrap: wrap; min-height: var(--bar); padding: 0 var(--gutter); position: sticky; top: 0; z-index: var(--layer-bar); }
 /* Covers pass under it, but not under its text. */
-#bar::before { background: linear-gradient(#000 calc(100% - 36px), transparent); content: ""; inset: 0 0 -28px; opacity: 0; pointer-events: none; position: absolute; z-index: -1; }
+#bar::before { background: linear-gradient(var(--wall) calc(100% - 36px), transparent); content: ""; inset: 0 0 -28px; opacity: 0; pointer-events: none; position: absolute; z-index: -1; }
 #bar[data-motion-stuck]::before { opacity: 0.94; }
 h1 { font: 800 1.125rem/var(--touch) var(--font-name); font-stretch: 130%; }
 
@@ -36,7 +36,7 @@ h1 { font: 800 1.125rem/var(--touch) var(--font-name); font-stretch: 130%; }
   #navigation > * { pointer-events: auto; }
   /* Nothing to choose from while the results are over the wall. */
   #bar:has([data-open]) #navigation { display: none; }
-  #views-toggle { align-items: baseline; background: linear-gradient(transparent, #000 28px); display: flex; gap: 6px; padding: 32px 18px max(18px, env(safe-area-inset-bottom)); width: 100%; }
+  #views-toggle { align-items: baseline; background: linear-gradient(transparent, var(--wall) 28px); display: flex; gap: 6px; padding: 32px 18px max(18px, env(safe-area-inset-bottom)); width: 100%; }
   #navigation #views-toggle { color: var(--lamp); font: 700 1.625rem/1.1 var(--font-name); }
   #navigation [data-number] { font: 600 1rem/1 var(--font-text); }
   #views-toggle::after { align-self: center; border: solid; border-width: 2px 0 0 2px; content: ""; height: 11px; margin: 6px 4px 0 auto; rotate: 45deg; width: 11px; }

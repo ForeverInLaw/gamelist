@@ -1,9 +1,9 @@
 /* A short list of choices next to the button that opened it. */
-.menu { background: var(--panel); border: 0; border-radius: 4px; box-shadow: 0 12px 40px #000; color: var(--text); inset: auto; margin: 0; max-height: min(34rem, 100dvh - 6rem); max-width: calc(100vw - 2 * var(--gutter)); overflow: hidden auto; overscroll-behavior: contain; padding: 6px; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; scrollbar-width: thin; width: max-content; }
-.menu :is(button, .file, fieldset label) { align-items: center; border-radius: 2px; color: var(--text-dim); cursor: pointer; display: flex; min-height: 40px; overflow-wrap: anywhere; padding: 4px 14px; position: relative; text-align: start; width: 100%; }
+.menu { background: var(--panel); border: 0; border-radius: var(--radius-panel); box-shadow: 0 12px 40px var(--shadow); color: var(--text); inset: auto; margin: 0; max-height: min(34rem, 100dvh - 6rem); max-width: calc(100vw - 2 * var(--gutter)); overflow: hidden auto; overscroll-behavior: contain; padding: 6px; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; scrollbar-width: thin; width: max-content; }
+.menu :is(button, .file, fieldset label) { align-items: center; border-radius: var(--radius-cover); color: var(--text-dim); cursor: pointer; display: flex; min-height: 40px; overflow-wrap: anywhere; padding: 4px 14px; position: relative; text-align: start; width: 100%; }
 .menu :is([aria-pressed=true], label:has([type=radio]:checked)) { color: var(--lamp); font-weight: 700; }
 .menu :is(button:focus-visible, label:has(:focus-visible)) { outline: 2px solid var(--text); outline-offset: -2px; }
-@media (hover: hover) { .menu :is(button, .file, fieldset label):hover { background: #2e2e2e; } }
+@media (hover: hover) { .menu :is(button, .file, fieldset label):hover { background: var(--panel-hover); } }
 @media (pointer: coarse) { .menu :is(button, .file, fieldset label) { min-height: 48px; } }
 .menu [type=radio] { cursor: pointer; inset: 0; margin: 0; opacity: 0; position: absolute; }
 .menu [type=checkbox] { accent-color: var(--lamp); flex: none; height: 18px; margin: 0 var(--space-3) 0 0; width: 18px; }
