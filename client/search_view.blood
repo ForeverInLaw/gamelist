@@ -19,12 +19,20 @@ pub fn search_section(search: Search, library: Library, list_name: str, known_na
             </form>
             <div id="found">
                 <div id="found-head">
+                    ${if open { results_heading() } else { html.Html.empty() }}
                     <p id="search-status" aria-live="polite">${search.summary()}</p>
                     ${if open { leave_controls(library, list_name) } else { html.Html.empty() }}
                 </div>
                 ${results(search, library, known_name, failed_covers)}
             </div>
         </search>
+        """
+}
+
+/// Seen only by screen readers: the field above says the same to the eye.
+priv fn results_heading() -> html.Html {
+    html"""
+        <h2>$RESULTS</h2>
         """
 }
 

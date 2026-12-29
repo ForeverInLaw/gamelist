@@ -400,7 +400,7 @@ test "texts that are too long are cut, and a rating that does not exist is left 
     let document = saved_document(load(mut app, file, .ReplaceWithBackup))?
     assert !document.contains(std.text.repeat("я", 2001))
     assert document.contains(std.text.repeat("я", 2000))
-    assert tile_of(next_reply(document), "c1")?.contains("${std.text.repeat("я", 500)}</h2>")
+    assert tile_of(next_reply(document), "c1")?.contains("${std.text.repeat("я", 500)}</h3>")
     assert !next_visit(document).contains("class=\"rating\"")
 }
 

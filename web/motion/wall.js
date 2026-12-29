@@ -44,7 +44,7 @@ export class Wall {
     for (const tile of tiles()) {
       // As it is on the screen, in the middle of a movement too.
       const rect = coverOf(tile).getBoundingClientRect();
-      this.places.set(tile.id, { tile, look: lookOf(tile), known: isKnown(tile), rect: isInSight(rect) ? rect : undefined });
+      this.places.set(tile.id, { tile, look: lookOf(tile), free: isFree(tile), rect: isInSight(rect) ? rect : undefined });
     }
     const released = this.released && this.places.get(this.released.id);
     if (released) released.rect = this.released.rect;
@@ -85,7 +85,7 @@ export class Wall {
       this.places.delete(tile.id);
       if (!before) this.watch([tile]);
       else if (before.look !== lookOf(tile)) this.flash(tile);
-      if (before && !before.known && isKnown(tile) && isInSight(rects[i])) taken.push([coverOf(tile).querySelector(".cover"), rects[i]]);
+      if (before?.free && isKnown(tile) && isInSight(rects[i])) taken.push([coverOf(tile).querySelector(".cover"), rects[i]]);
       if (covered) return;
       if (landing?.id === tile.id) this.land(tile, landing, rects[i]);
       else this.place(tile, before, rects[i], origin);
@@ -237,5 +237,7 @@ export class Wall {
 /** What the page says about a game with attributes; the text does not count. */
 const lookOf = ({ dataset }) => `${dataset.status} ${dataset.size} ${"known" in dataset}`;
 const isKnown = ({ dataset }) => "known" in dataset;
+/** Whether it shows a game that can be taken; one that is on its way is hidden from screen readers. */
+const isFree = (tile) => !isKnown(tile) && !tile.ariaHidden;
 /** How brightly a cover lights the wall is a matter of style. */
 const shineOf = (tile) => Number(getComputedStyle(tile).getPropertyValue("--shine")) || 0;

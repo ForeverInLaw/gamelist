@@ -17,8 +17,11 @@
 .notice [role=alert] { flex: 1 1 24rem; max-width: 60ch; }
 .notice > p:not([role]) { flex: 1 0 100%; }
 .notice :is(button, .file) { align-items: center; background: var(--on-paper); color: var(--text); display: flex; }
+#cancel-backup { background: none; color: inherit; padding-inline: var(--space-2); }
 .notice :focus-visible { outline-color: var(--on-paper); }
 /* In sight wherever the page is scrolled to, under the bar. */
 #app > #unsaved { position: sticky; top: var(--bar); }
+/* The results have their own way out there. */
+main:has([data-open]) > #unsaved { inset: auto 0 var(--space-4); position: fixed; z-index: var(--layer-toast); }
 .card #unsaved { margin: 0; }
 @media (max-width: 47.99em) { #toast { bottom: 5.5rem; } }

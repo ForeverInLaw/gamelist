@@ -82,7 +82,7 @@ test("a game removed from its card comes back with its rating and note", async (
   await cover(page, "Hades").click();
   await rating(page, "10").click();
   await note(page).fill("co-op");
-  await card(page, "Hades").getByRole("button", { name: "Remove Hades" }).click();
+  await card(page, "Hades").getByRole("button", { name: "Remove from library" }).click();
   await expect(card(page, "Hades")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
   await page.keyboard.press("Enter");

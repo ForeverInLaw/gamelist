@@ -18,11 +18,13 @@
 .posters [data-known] { --shine: 0.12; }
 .posters [data-known] .cover { opacity: 0.4; }
 .posters [data-known] button { cursor: default; }
-.posters [data-known] button::after { background: url("/assets/icons/check.svg") center / 18px no-repeat var(--on-paper); }
+.posters [data-known] button::after { background: var(--on-paper); }
+.posters [data-known] button::before { border: solid var(--text); border-width: 0 2px 2px 0; content: ""; height: 13px; position: absolute; right: 17px; rotate: 45deg; top: calc(100cqi * 4 / 3 - 28px); width: 7px; z-index: 1; }
 
 .blank .cover { background: var(--slab); display: block; }
 @media (max-width: 47.99em) {
-  .posters { gap: var(--space-4) 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .posters { gap: var(--space-4) 10px; grid-template-columns: repeat(auto-fill, minmax(min(9rem, 28vw), 1fr)); }
   .posters h3 { font-size: 0.875rem; }
   .posters button::after { height: 32px; top: calc(100cqi * 4 / 3 - 32px); width: 32px; }
+  .posters [data-known] button::before { right: 13px; top: calc(100cqi * 4 / 3 - 24px); }
 }

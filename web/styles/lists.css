@@ -23,7 +23,7 @@
 #rename button { min-height: var(--touch); padding-inline: var(--space-2); font-weight: 650; }
 
 /* The choice of lists. */
-#lists { max-width: min(22rem, 100vw - 2 * var(--gutter)); min-width: 17rem; }
+#lists { max-height: min(34rem, 100% - 8px); max-width: min(22rem, 100vw - 2 * var(--gutter)); min-width: 17rem; }
 #lists li button { align-items: baseline; display: flex; gap: var(--space-4); justify-content: space-between; overflow-wrap: anywhere; }
 #lists li [data-number] { color: var(--text-dim); flex: none; }
 

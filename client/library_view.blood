@@ -119,7 +119,7 @@ priv fn tile(entry: Entry, playlist: Option<Listed>, failed_covers: Vec<str>, ma
                     aria-label="${open_label(name)}">${cover(entry.game, failed_covers, place)}</button>
             </div>
             <div class="tools">
-                <div class="caption"><h2>$name</h2>${details(entry.game)}</div>
+                <div class="caption"><h3>$name</h3>${details(entry.game)}</div>
                 ${rating_mark(entry.rating)}
                 ${status_control(entry)}
                 ${if manual { move_control(entry) } else { html.Html.empty() }}

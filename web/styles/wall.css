@@ -70,11 +70,11 @@ main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; 
 
 /* The name of the cover under the pointer or the focus, like a subtitle. */
 .caption { clip-path: inset(50%); height: 1px; overflow: hidden; pointer-events: none; position: absolute; width: 1px; z-index: var(--layer-lit); }
-.caption h2 { color: var(--ink); font-size: 1rem; }
+.caption h3 { color: var(--ink); font-size: 1rem; }
 @media (hover: hover) {
   #library li:is(:hover, :has([data-cover] :focus-visible)) .caption {
     background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 6rem); clip-path: none; height: auto; inset: auto 0 0; padding: 6rem var(--gutter) var(--space-5); position: fixed; white-space: normal; width: auto;
-    h2 { font: 700 var(--size-name)/0.95 var(--font-name); overflow-wrap: anywhere; }
+    h3 { font: 700 var(--size-name)/0.95 var(--font-name); overflow-wrap: anywhere; }
     p { font: 500 var(--size-text)/1.4 var(--font-text); display: flex; gap: 18px; margin-top: var(--space-2); }
   }
 }

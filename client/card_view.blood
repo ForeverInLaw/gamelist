@@ -25,7 +25,7 @@ pub fn card(entry: Entry, playlists: html.Html, failed_covers: Vec<str>, warning
                 $playlists
                 ${note_form(entry)}
                 <form class="remove" data-event="removeGame">
-                    <button name="id" value="${entry.id}" aria-label="${remove_label(entry.game.name)}">$REMOVE_FROM_LIBRARY</button>
+                    <button name="id" value="${entry.id}">$REMOVE_FROM_LIBRARY</button>
                 </form>
                 </div>
             </article>

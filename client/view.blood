@@ -72,8 +72,8 @@ priv fn editor(app: App) -> html.Html {
     if app.search.is_open() { desk = desk.flag("inert") }
     html"""
         $over_page
-        ${backup_notice(app.library, app.loading)}
         <div id="desk" $desk>
+            ${backup_notice(app.library, app.loading)}
             ${list_head(app, list)}
             ${if app.manual_open { manual_form(app.manual_errors) } else { html.Html.empty() }}
             ${library_section(list, app.filter, app.open_listed(), if app.library.is_blank() { backup_field() } else { html.Html.empty() }, app.failed_covers)}
