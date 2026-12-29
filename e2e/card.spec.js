@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { addByHand } from "./by-hand.js";
+import { hold, holdable } from "./tabs.js";
 
 const cover = (page, name) => page.getByRole("button", { name: `Open ${name}` });
 const card = (page, name) => page.getByRole("dialog", { name });
@@ -180,13 +181,13 @@ test.describe("with a second tab", () => {
   });
 
   test("a rating given before hearing of the other tab's rating is the one that stays", async ({ context }) => {
-    await context.addInitScript(() => addEventListener("storage", (event) => window.busy && event.stopImmediatePropagation()));
+    await holdable(context);
     const [one, two] = [await context.newPage(), await context.newPage()];
     await start(one, "Hades");
     await two.goto("/");
     await cover(one, "Hades").click();
     await cover(two, "Hades").click();
-    await one.evaluate(() => { window.busy = true; });
+    await hold(one);
     await rating(two, "5").click();
     await expect(tile(two, "Hades")).toContainText("5/10");
     await rating(one, "8").click();

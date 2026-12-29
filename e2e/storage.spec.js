@@ -1,13 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { addByHand, nameField } from "./by-hand.js";
+import { hold, holdable, letGo } from "./tabs.js";
 
 const names = (page) => page.getByRole("list", { name: "Library" }).getByRole("heading");
 const saved = (page) => page.evaluate(() => localStorage.getItem("gamelist"));
 
 test("two tabs show each other's changes and keep both sides of simultaneous ones", async ({ context }) => {
-  // Lets the test hold back the news, as in a busy tab. Before the page's own listener: the window calls them in order.
-  await context.addInitScript(() => addEventListener("storage", (event) => window.busy && event.stopImmediatePropagation()));
+  await holdable(context);
   const [one, two] = [await context.newPage(), await context.newPage()];
   await Promise.all([one.goto("/"), two.goto("/")]);
 
@@ -19,14 +19,14 @@ test("two tabs show each other's changes and keep both sides of simultaneous one
   });
 
   await test.step("a tab that has not heard of the other's save yet does not lose it", async () => {
-    await two.evaluate(() => { window.busy = true; });
+    await hold(two);
     await addByHand(one, "Celeste");
     await one.getByRole("button", { name: "Remove Hades" }).click();
     await expect(names(two)).toHaveText(["Hades"]);
     await addByHand(two, "Portal 2");
     await expect(names(two)).toHaveText(["Portal 2", "Celeste"]);
     await expect(names(one)).toHaveText(["Portal 2", "Celeste"]);
-    await two.evaluate(() => { window.busy = false; });
+    await letGo(two);
   });
 
   await test.step("saves at the same instant end with every game in both tabs", async () => {
