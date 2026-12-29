@@ -90,12 +90,11 @@ export class Projector {
   /** Loads a picture that will be shown soon. */
   prepare(picture) { load(picture?.art ?? picture?.poster ?? ""); }
 
-  /** Only the light of a picture that the page has already, for the time between two others. */
-  flash(image) {
+  /** Smears the picture into streaks until another call of `show`, even one with the same picture. */
+  drawOut() {
     this.wanted = undefined;
     this.next = undefined;
     this.smear.to(1, 0.25);
-    if (image?.naturalWidth && image.crossOrigin) this.insert({ image }, 0.12);
     this.wake();
   }
 
@@ -118,7 +117,7 @@ export class Projector {
   }
 
   /** Puts a slide in place of the one there is. */
-  insert(slide, seconds) {
+  insert(slide) {
     this.slot = 1 - this.slot;
     this.slides[this.slot] = slide;
     if (slide.palette) {
@@ -131,7 +130,7 @@ export class Projector {
       return;
     }
     this.surface.picture(this.slot, slide.image);
-    this.blend.to(this.slot, seconds);
+    this.blend.to(this.slot, 0.3);
   }
 
   /** Without a graphics card the pictures only fade over each other. */
@@ -161,7 +160,7 @@ export class Projector {
     const isReady = isCalm() || !this.surface || !this.slides[this.slot] || this.smear.value > DRAWN_OUT;
     if (this.next && isReady) {
       if (isCalm()) this.smear.set(0);
-      this.insert(this.next, 0.3);
+      this.insert(this.next);
       this.next = undefined;
       this.smear.to(0, 1);
     }
@@ -182,5 +181,4 @@ export class Projector {
   }
 }
 
-/** Of a bitmap or an `img`. */
-const ratioOf = (image) => (image ? (image.naturalWidth ?? image.width) / (image.naturalHeight ?? image.height) : 1.6);
+const ratioOf = (image) => (image ? image.width / image.height : 1.6);
