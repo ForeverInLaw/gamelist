@@ -19,7 +19,7 @@ pub struct Blocked {
     pub reason: Unreadable
 }
 
-/// The only way to save.
+/// Saves the list on the page, unless that would overwrite a document that could not be read.
 fn App.save(app: App) -> Vec<Command> {
     if app.blocked is .Some(_) { return [] }
     [.Save { document: write_document(app.replica) }]
@@ -67,8 +67,4 @@ fn App.retry_save(mut app: App) -> Vec<Command> {
 fn App.download_stored(app: App) -> Vec<Command> {
     let .Some(blocked) = app.blocked.clone() else { return [] }
     [.Download { name: STORED_FILE, text: blocked.text }]
-}
-
-fn App.download_list(app: App) -> Vec<Command> {
-    [.Download { name: LIST_FILE, text: write_document(app.replica) }]
 }

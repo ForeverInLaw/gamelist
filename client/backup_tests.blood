@@ -1,0 +1,434 @@
+/// Saving the list to a file and loading it back, in the same browser or in another one.
+namespace client
+
+/// The text of the file the visitor gets.
+fn backup_of(mut app: App) -> str fails { std.NotFound } { downloaded(mut app, .DownloadList)? }
+
+/// The browser has read a file the visitor chose.
+fn offer(mut app: App, text: str) -> Reply { send(mut app, .BackupRead { name: "list.json", text: .Some(text.clone()) }) }
+
+fn load(mut app: App, text: str, move how: Event) -> Reply {
+    let _ = offer(mut app, text)
+    send(mut app, how)
+}
+
+/// Games with a status, a rating, notes and playlists, all in orders of their own.
+fn full_list() -> App fails { std.json.Bad } {
+    let app = found("$DOOM,$DOOM_1993")
+    let _ = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    let _ = press(mut app, "{\"type\":\"addFoundGame\",\"id\":\"673\"}")?
+    for (id, name) in [("a1", "Hades"), ("a2", "Celeste"), ("a3", "Portal 2")] { let _ = add(mut app, id, name, "2018", "PC") }
+    let _ = set_status(mut app, "a1", "completed")?
+    let _ = rate(mut app, "a1", "9")?
+    let _ = type_note(mut app, "a2", "from Ann\n<b>\"é\"</b>")
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = show_library(mut app)?
+    let _ = create(mut app, "p2", "Solo")
+    let _ = show_library(mut app)?
+    for id in ["a1", "a3", "catalog-673"] { let _ = choose(mut app, id, "p1", true)? }
+    let _ = open_playlist(mut app, "p1")?
+    let _ = sort_by(mut app, "manual")?
+    let _ = drop_game(mut app, "a1", "before", "a3")?
+    let _ = show_library(mut app)?
+    let _ = sort_by(mut app, "manual")?
+    let _ = drop_game(mut app, "a3", "after", "a1")?
+    app
+}
+
+/// All a visitor can see of the list that is in the browser now: the library, each card and each playlist.
+fn everything_in(document: str) -> str fails { std.json.Bad } {
+    let app = opened(.Some(document.clone()))
+    let seen: Vec<str> = [show_library(mut app)?.html]
+    for id in ["a1", "a2", "a3", "b1", "catalog-673", "catalog-7351"] { seen.push(card_in(open_card(mut app, id)?.html)) }
+    let _ = send(mut app, .CloseCard)
+    for id in ["p1", "p2", "p3"] {
+        seen.push(open_playlist(mut app, id)?.html.clone())
+        let _ = show_library(mut app)?
+    }
+    std.text.join(seen, "\n")
+}
+
+/// What the app shows, as another visit would find it.
+fn everything(mut app: App) -> str fails { std.json.Bad } { everything_in(write_document(app.replica))? }
+
+test "a backup loaded into an empty browser gives the same list" {
+    let app = full_list()?
+    let file = backup_of(mut app)?
+    let other = opened(.None)
+    let reply = load(mut other, file, .ReplaceWithBackup)
+    assert everything_in(saved_document(reply)?)? == everything(mut app)?
+    assert everything(mut other)?.contains("from Ann")
+    assert playlists(reply) == "Co-op 3, Solo 0"
+}
+
+test "a file is chosen, looked into and then loaded, and says how much it holds" {
+    let app = opened(.None)
+    assert press(mut app, "{\"type\":\"backupChosen\",\"size\":900}")?.commands == [.ReadBackup { id: "backup-file" }]
+    let source = full_list()?
+    let file = backup_of(mut source)?
+    let empty = offer(mut app, file)
+    assert empty.html.contains("list.json has 5 games and 2 playlists.")
+    assert empty.commands == [.Focus { id: "load-backup" }]
+    // There is nothing to merge with.
+    assert !empty.html.contains("mergeBackup")
+
+    let _ = add(mut app, "b1", "Fez")
+    let full = offer(mut app, file)
+    assert full.html.contains("data-event=\"mergeBackup\"")
+    assert full.html.contains("data-event=\"replaceWithBackup\"")
+    assert !is_saving(full)
+
+    let cancelled = send(mut app, .CancelBackup)
+    assert !cancelled.html.contains("backup-offer")
+    assert shown(cancelled) == "b1"
+    assert cancelled.commands == [.Focus { id: "backup-file" }]
+    assert send(mut app, .MergeBackup).commands.is_empty()
+}
+
+test "a backup does not hold what was removed" {
+    let app = full_list()?
+    let _ = remove(mut app, "a2")
+    let _ = delete(mut app, "p2")
+    let _ = choose(mut app, "a3", "p1", false)?
+    let file = backup_of(mut app)?
+    for trace in ["a2", "Ann", "p2", "Solo"] { assert !file.contains(trace) }
+    let reply = load(mut opened(.None), file, .ReplaceWithBackup)
+    assert counts(reply)? == "[4] 3 0 1 0 0"
+    assert playlists(reply) == "Co-op 2"
+}
+
+/// `press`, but at another time, in seconds after the one `send` uses.
+fn press_at(mut app: App, seconds: u64, form: str) -> Reply fails { std.json.Bad } {
+    let event = std.json.decode<Event>(form)?
+    app.step(event, Context { new_id: "unused", now: 1_700_000_000_000 + seconds * 1000 })
+}
+
+fn rate_at(mut app: App, seconds: u64, id: str, rating: str) -> Reply fails { std.json.Bad } {
+    press_at(mut app, seconds, "{\"type\":\"rate\",\"id\":\"$id\",\"rating\":\"$rating\"}")?
+}
+
+test "merging keeps the later change to a game that both have, and all games that one of them has" {
+    let here = full_list()?
+    let there = opened(.Some(write_document(here.replica)))
+    let _ = rate_at(mut here, 10, "catalog-7351", "3")?
+    let _ = rate_at(mut there, 20, "catalog-7351", "8")?
+    let _ = rate_at(mut there, 10, "a1", "2")?
+    let _ = rate_at(mut here, 20, "a1", "10")?
+    let _ = add(mut here, "b1", "Fez")
+    let _ = add(mut there, "b2", "Braid")
+
+    let reply = load(mut here, backup_of(mut there)?, .MergeBackup)
+    assert tile_of(reply, "catalog-7351")?.contains("8/10")
+    assert tile_of(reply, "a1")?.contains("10/10")
+    assert counts(reply)? == "[7] 6 0 1 0 0"
+    assert tile_of(reply, "b1")?.contains("Fez")
+    assert tile_of(reply, "b2")?.contains("Braid")
+}
+
+test "one catalogue game added in two browsers is one game after a merge" {
+    let here = found(DOOM)
+    let _ = press(mut here, "{\"type\":\"addFoundGame\",\"id\":\"7351\"}")?
+    let _ = rate(mut here, "catalog-7351", "7")?
+    let there = found("$DOOM,$DOOM_1993")
+    for id in ["7351", "673"] { let _ = press(mut there, "{\"type\":\"addFoundGame\",\"id\":\"$id\"}")? }
+    let reply = load(mut here, backup_of(mut there)?, .MergeBackup)
+    assert counts(reply)? == "[2] 2 0 0 0 0"
+}
+
+test "games typed in by hand are the same only if one was copied from the other, whatever their names" {
+    let here = library_of(["Hades"])
+    let there = opened(.Some(write_document(here.replica)))
+    let _ = add(mut there, "b1", "Hades")
+    assert shown(load(mut here, backup_of(mut there)?, .MergeBackup)) == "b1 a1"
+}
+
+test "a playlist merges into its own copy, or else into the one of the same name" {
+    let here = library_of(["One", "Two"])
+    let _ = create(mut here, "p1", "Co-op")
+    let _ = choose(mut here, "a1", "p1", true)?
+    let there = opened(.Some(write_document(here.replica)))
+    let _ = choose(mut there, "a2", "p1", true)?
+    let _ = rename(mut there, "p1", "Friends")
+    let _ = create(mut there, "p2", "SOLO")
+    let _ = choose(mut there, "a2", "p2", true)?
+    let _ = create(mut there, "p3", "Later")
+    let _ = show_library(mut here)?
+    let _ = create(mut here, "p4", "Solo")
+    let _ = choose(mut here, "a1", "p4", true)?
+
+    let file = backup_of(mut there)?
+    let reply = load(mut here, file, .MergeBackup)
+    assert playlists(reply) == "Friends 2, Later 0, Solo 2"
+    let again = load(mut here, file, .MergeBackup)
+    assert playlists(again) == playlists(reply)
+    assert !is_saving(again)
+}
+
+test "loading the same backup twice changes nothing the second time" {
+    let source = full_list()?
+    let file = backup_of(mut source)?
+    for how in [Event.MergeBackup, Event.ReplaceWithBackup] {
+        // A browser that has the list, one that has lost some of it, and one with another list.
+        let same = full_list()?
+        let less = full_list()?
+        let _ = remove(mut less, "a1")
+        let _ = delete(mut less, "p1")
+        let _ = choose(mut less, "a3", "p1", false)?
+        let _ = add(mut less, "b1", "Fez")
+        let other = library_of(["Portal"])
+        let _ = create(mut other, "p3", "co-op")
+        let seen = everything(mut same)?
+        assert !is_saving(load(mut same, file, how.clone()))
+        assert everything(mut same)? == seen
+        let apps = [less, other]
+        for app in mut apps {
+            assert is_saving(load(mut app, file, how.clone()))
+            let before = everything(mut app)?
+            let second = load(mut app, file, how.clone())
+            assert !is_saving(second)
+            assert second.html.contains("Your list already has everything in this backup")
+            assert !second.html.contains("undo-remove")
+            assert everything(mut app)? == before
+        }
+    }
+}
+
+test "merging brings back what was removed after the backup was made" {
+    let app = full_list()?
+    let file = backup_of(mut app)?
+    let _ = remove(mut app, "a2")
+    let _ = choose(mut app, "a3", "p1", false)?
+    let _ = delete(mut app, "p2")
+    let reply = load(mut app, file, .MergeBackup)
+    assert tile_of(reply, "a2")?.contains("Celeste")
+    assert playlists(reply) == "Co-op 3, Solo 0"
+}
+
+test "a playlist that was made anew under the same name takes in the old one" {
+    let app = library_of(["One", "Two"])
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = choose(mut app, "a1", "p1", true)?
+    let file = backup_of(mut app)?
+    let _ = delete(mut app, "p1")
+    let _ = create(mut app, "p2", "co-op")
+    let _ = choose(mut app, "a2", "p2", true)?
+    assert playlists(load(mut app, file, .MergeBackup)) == "co-op 2"
+    assert !is_saving(load(mut app, file, .MergeBackup))
+}
+
+test "undo right after a load gives back exactly the list from before, in the other tab too" {
+    for how in [Event.MergeBackup, Event.ReplaceWithBackup] {
+        let source = full_list()?
+        let _ = remove(mut source, "a3")
+        let _ = rate_at(mut source, 5, "a1", "1")?
+        let _ = rename(mut source, "p2", "Alone")
+        let file = backup_of(mut source)?
+
+        let app = full_list()?
+        let _ = remove(mut app, "a2")
+        let _ = delete(mut app, "p1")
+        let _ = add(mut app, "b1", "Fez")
+        let before = everything(mut app)?
+        let other = opened(.Some(write_document(app.replica)))
+
+        let loaded = load(mut app, file, how.clone())
+        assert loaded.html.contains("Backup loaded")
+        assert loaded.commands.contains(.Focus { id: "undo-remove" })
+        assert everything(mut app)? != before
+        let _ = hears(mut other, saved_document(loaded)?)
+        assert everything(mut other)? == everything(mut app)?
+
+        let undone = press_at(mut app, 7, "{\"type\":\"undoRemove\"}")?
+        assert everything(mut app)? == before
+        assert undone.commands.contains(.Focus { id: "backup-file" })
+        assert !is_saving(hears(mut other, saved_document(undone)?))
+        assert everything(mut other)? == before
+        assert everything_in(saved_document(undone)?)? == before
+    }
+}
+
+test "a replaced list stays replaced after another tab, which has not heard of it, saves" {
+    let app = library_of(["One", "Two"])
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = choose(mut app, "a1", "p1", true)?
+    let _ = show_library(mut app)?
+    let other = opened(.Some(write_document(app.replica)))
+    let source = opened(.Some(write_document(app.replica)))
+    let _ = remove(mut source, "a1")
+    let _ = delete(mut source, "p1")
+    let _ = add(mut source, "a3", "Three")
+    let file = backup_of(mut source)?
+
+    let _ = load(mut app, file, .ReplaceWithBackup)
+    let last = saved_document(add(mut other, "b1", "Fez"))?
+    let repaired = hears(mut app, last)
+    let settled = hears(mut other, saved_document(repaired)?)
+    assert !is_saving(settled)
+    for reply in [repaired.clone(), settled.clone()] {
+        assert playlists(reply) == ""
+        assert shown(reply) == "a3 b1 a2"
+    }
+}
+
+test "undo of a load keeps what was changed after it" {
+    let app = library_of(["One", "Two"])
+    let file = "{\"schema\":8,\"entries\":[{\"id\":\"c1\",\"game\":{\"name\":\"Three\"},\"added_at\":5},{\"id\":\"c2\",\"game\":{\"name\":\"Four\"},\"added_at\":6}]}"
+    let loaded = load(mut app, file, .ReplaceWithBackup)
+    let other = opened(.Some(saved_document(loaded)?))
+    let _ = hears(mut app, saved_document(add(mut other, "b1", "Fez"))?)
+    let _ = rate(mut app, "c2", "7")?
+    let undone = send(mut app, .UndoRemove)
+    assert shown(undone) == "b1 a2 a1 c2"
+}
+
+fn refusal(mut app: App, text: str) -> str fails { std.NotFound } {
+    let before = shown(send(mut app, .ShowAll))
+    let reply = offer(mut app, text)
+    assert !is_saving(reply)
+    assert shown(reply) == before
+    assert !reply.html.contains("backup-offer")
+    assert send(mut app, .ReplaceWithBackup).commands.is_empty()
+    part(reply.html, "<p role=\"alert\">", "</p>")?
+}
+
+/// A backup with one game, whose JSON is given.
+fn file_with(game: str) -> str { "{\"schema\":8,\"entries\":[$game]}" }
+
+fn entry_named(id: str, name: str) -> str { "{\"id\":\"$id\",\"game\":{\"name\":\"$name\"},\"added_at\":5}" }
+
+test "a file that is damaged or is not a backup is refused, and the list stays" {
+    let app = library_of(["One"])
+    let good = entry_named("c1", "Three")
+    let deep = std.text.repeat("[", 100_000)
+    let cases = [
+        "", "null", "[]", "hello", "{\"schema\":8", "{\"schema\":0,\"entries\":[]}", "{\"schema\":8}", "{\"entries\":[]}", deep, "{\"x\":$deep",
+        file_with("$good,$good"), file_with(entry_named("c1", "  ")), file_with(entry_named("a b", "Three")), file_with(entry_named("", "Three")),
+        file_with(entry_named("catalog-5", "Three")), file_with("{\"id\":\"c1\",\"game\":{\"id\":5,\"name\":\"Three\"},\"added_at\":5}"),
+        "{\"schema\":8,\"entries\":[],\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":1,\"text\":\" \"}}}}",
+        "{\"schema\":8,\"entries\":[],\"playlists\":{\"p\\\"1\":{\"created_at\":1,\"title\":{\"at\":1,\"text\":\"Solo\"}}}}",
+    ]
+    for text in cases { assert refusal(mut app, text)?.contains("damaged or is not a gamelist backup") }
+    assert refusal(mut app, NEWER)?.contains("newer version")
+    // The next good file is not held back by it.
+    let reply = offer(mut app, file_with(good))
+    assert !reply.html.contains("role=\"alert\"")
+    assert reply.html.contains("1 game and 0 playlists")
+}
+
+test "a file that is too large is not read, and one with too many games is refused" {
+    let app = opened(.None)
+    let reply = press(mut app, "{\"type\":\"backupChosen\",\"size\":16000001}")?
+    assert reply.commands.is_empty()
+    assert reply.html.contains("too large")
+    assert send(mut app, .BackupRead { name: "x", text: .None }).html.contains("could not be opened")
+
+    let games = std.text.join([entry_named("c$at", "Game") for at in 0..20_001u64], ",")
+    assert refusal(mut app, file_with(games))?.contains("damaged")
+}
+
+test "what a backup says is shown as text, and only web covers are loaded" {
+    let app = opened(.None)
+    let name = "<img src=x onerror=alert(1)>"
+    for link in ["javascript:alert(1)", "data:text/html,x", "//evil.example/x", "https://x.example/${std.text.repeat("a", 2000)}"] {
+        let entry = "{\"id\":\"c1\",\"game\":{\"name\":\"$name\",\"platforms\":[\"$name\"],\"genres\":[\"$name\"],\"cover\":\"$link\"},\"added_at\":5,\"note\":\"</textarea>$name\"}"
+        let file = "{\"schema\":8,\"entries\":[$entry],\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":1,\"text\":\"$name\"}}}}"
+        let offered = send(mut app, .BackupRead { name: name.clone(), text: .Some(file) })
+        let loaded = send(mut app, .ReplaceWithBackup)
+        let card = open_card(mut app, "c1")?
+        let list = open_playlist(mut app, "p1")?
+        for reply in [offered, loaded.clone(), card, list] { assert !reply.html.contains("<img") }
+        assert !saved_document(loaded)?.contains(link)
+        app = opened(.None)
+    }
+    let good = "{\"id\":\"c1\",\"game\":{\"name\":\"Three\",\"cover\":\"https://img.example/c.jpg\"},\"added_at\":5}"
+    assert load(mut app, file_with(good), .ReplaceWithBackup).html.contains("src=\"https://img.example/c.jpg\"")
+}
+
+test "texts that are too long are cut, and a rating that does not exist is left out" {
+    let app = opened(.None)
+    let long = std.text.repeat("я", 2500)
+    let file = file_with("{\"id\":\"c1\",\"game\":{\"name\":\"$long\"},\"added_at\":5,\"rating\":11,\"note\":\"$long\"}")
+    let document = saved_document(load(mut app, file, .ReplaceWithBackup))?
+    assert !document.contains(std.text.repeat("я", 2001))
+    assert document.contains(std.text.repeat("я", 2000))
+    assert tile_of(next_reply(document), "c1")?.contains("${std.text.repeat("я", 500)}</h2>")
+    assert !next_visit(document).contains("class=\"rating\"")
+}
+
+test "changes from the end of time can still be changed" {
+    let app = opened(.None)
+    let end = "18446744073709551615"
+    let file = "{\"schema\":8,\"entries\":[${entry_named("c1", "Three")}],\"changed\":{\"c1\":$end},\"playlists\":{\"p1\":{\"created_at\":1,\"title\":{\"at\":$end,\"text\":\"Solo\"},\"games\":{\"c1\":{\"at\":$end,\"added_at\":1}}}}}"
+    let loaded = saved_document(load(mut app, file, .ReplaceWithBackup))?
+    let other = opened(.Some(loaded))
+    let _ = rate(mut app, "c1", "7")?
+    let _ = rename(mut app, "p1", "Alone")
+    let reply = hears(mut other, saved_document(choose(mut app, "c1", "p1", false)?)?)
+    assert tile_of(reply, "c1")?.contains("7/10")
+    assert playlists(reply) == "Alone 0"
+}
+
+test "a backup from an older version of the site loads" {
+    let app = opened(.None)
+    let reply = load(mut app, "{\"schema\":1,\"entries\":[{\"id\":\"a1\",\"name\":\"Hades\"}]}", .ReplaceWithBackup)
+    assert tile_of(reply, "a1")?.contains("Hades")
+    let _ = add(mut app, "a2", "Celeste")
+    let old = r#"{"schema":5,"entries":[{"id":"a1","game":{"name":"Hades","year":2020},"added_at":5,"status":"completed","rating":9,"note":"n"}],"changed":{"a1":7}}"#
+    assert tile_of(load(mut app, old, .MergeBackup), "a1")?.contains("9/10")
+}
+
+test "a backup loads in place of damaged data, which the visitor gets as a file, and undo puts it back" {
+    let source = full_list()?
+    let file = backup_of(mut source)?
+    let app = opened(.Some(DAMAGED))
+    let offered = offer(mut app, file)
+    assert offered.html.contains("5 games and 2 playlists")
+    assert !is_saving(offered)
+    let loaded = send(mut app, .ReplaceWithBackup)
+    assert loaded.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
+    assert everything_in(saved_document(loaded)?)? == everything(mut source)?
+    assert loaded.html.contains("add-game")
+
+    let undone = send(mut app, .UndoRemove)
+    assert saved_document(undone)? == DAMAGED
+    assert undone.html.contains("could not be read")
+    assert !undone.html.contains("add-game")
+}
+
+test "damaged data gives way to an empty list only when the visitor asks for it, and undo puts it back" {
+    let app = opened(.Some(DAMAGED))
+    let reply = press(mut app, "{\"type\":\"startOver\"}")?
+    assert reply.commands[0] == .Download { name: "gamelist-saved.json", text: DAMAGED }
+    assert next_visit(saved_document(reply)?).contains("Your library is empty")
+    assert reply.html.contains("Your library is empty")
+    assert saved_document(send(mut app, .UndoRemove))? == DAMAGED
+    assert is_saving(send(mut app, .StartOver))
+    assert is_saving(add(mut app, "a1", "Hades"))
+    assert send(mut app, .StartOver).commands.is_empty()
+}
+
+test "a page that still has its list can put it in place of damaged data" {
+    let app = library_of(["One"])
+    let blocked = send(mut app, .Stored { document: .Some(DAMAGED) })
+    assert blocked.html.contains("Keep the list from this page")
+    assert !blocked.html.contains("Start with an empty list")
+    assert next_visit(saved_document(send(mut app, .StartOver))?).contains("One")
+}
+
+test "data from a newer version of the site is not to be replaced" {
+    let app = opened(.Some(NEWER))
+    let page = next_visit(NEWER)
+    assert !page.contains("startOver")
+    assert !page.contains("backupChosen")
+    assert !is_saving(send(mut app, .StartOver))
+    assert !is_saving(load(mut app, file_with(entry_named("c1", "Three")), .ReplaceWithBackup))
+}
+
+test "the page says once where the list is kept" {
+    let app = opened(.None)
+    for reply in [send(mut app, .ShowAll), add(mut app, "a1", "One")] {
+        let at = reply.html.find("only in this browser")?
+        assert (try reply.html.find_from("only in this browser", at + 1)) is .Err(_)
+    }
+    assert !next_visit("{\"schema\":8,\"entries\":[]}").contains("downloadList")
+}

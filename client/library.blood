@@ -15,7 +15,9 @@ pub struct Entry {
 
 /// The id of the entry for a game from the catalog. It is the same in every tab, so a game added in two
 /// of them at once is still one entry.
-pub fn catalog_entry(game_id: u64) -> str { "catalog-$game_id" }
+pub fn catalog_entry(game_id: u64) -> str { "$CATALOG_ENTRY$game_id" }
+
+const CATALOG_ENTRY: str = "catalog-"
 
 @derive(Eq, Show)
 pub struct Library {
@@ -24,6 +26,15 @@ pub struct Library {
     pub order: Order = Order {}
     /// By their own id, deleted ones included.
     pub playlists: std.Map<str, Playlist> = std.Map.new<str, Playlist>()
+}
+
+/// Whether there is nothing the visitor would miss.
+pub fn Library.is_blank(library: Library) -> bool { library.entries.is_empty() && library.listed().is_empty() }
+
+pub fn Library.by_id(library: Library) -> std.Map<str, Entry> {
+    let entries: std.Map<str, Entry> = std.Map.new<str, Entry>()
+    for entry in library.entries { entries.insert(entry.id.clone(), entry.clone()) }
+    entries
 }
 
 /// The games behind a filter, in the order the page shows them.

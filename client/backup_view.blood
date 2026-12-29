@@ -1,0 +1,60 @@
+/// Saving the list to a file and loading one.
+namespace client
+
+const BACKUP_FILE: str = "backup-file"
+/// The first choice for a file that was read.
+const LOAD_BUTTON: str = "load-backup"
+
+pub fn backup_section(library: Library, loading: Loading) -> html.Html {
+    // The invitation to an empty library says where the list is kept.
+    let download = html.Html.empty()
+    if !library.is_blank() {
+        download = html"""
+            <p>$KEPT_HERE</p>
+            <form data-event="downloadList"><button>$DOWNLOAD_BACKUP</button></form>
+            """
+    }
+    html"""
+        <section id="backup" aria-labelledby="backup-title">
+            <h2 id="backup-title">$BACKUP</h2>
+            $download
+            ${backup_loader(library, loading)}
+        </section>
+        """
+}
+
+/// The field for a file, and what came of the last one. A choice is offered only if there is a list to lose.
+pub fn backup_loader(library: Library, loading: Loading) -> html.Html {
+    let outcome = match loading {
+        .Idle => html.Html.empty()
+        .Refused { text } => alert(text)
+        .Offered { name, replica } => backup_offer(name, replica.library, library.is_blank())
+    }
+    html"""
+        <div id="backup-loader">
+            <label for="$BACKUP_FILE">$LOAD_BACKUP</label>
+            <input type="file" id="$BACKUP_FILE" accept=".json,application/json" data-event="backupChosen">
+            $outcome
+        </div>
+        """
+}
+
+priv fn backup_offer(name: str, content: Library, only_one: bool) -> html.Html {
+    let ways = if only_one {
+        html"""
+            <form data-event="replaceWithBackup"><button id="$LOAD_BUTTON">$LOAD</button></form>
+            """
+    } else {
+        html"""
+            <form data-event="mergeBackup"><button id="$LOAD_BUTTON">$MERGE</button></form>
+            <form data-event="replaceWithBackup"><button>$REPLACE</button></form>
+            """
+    }
+    html"""
+        <div id="backup-offer" role="group" aria-labelledby="backup-content">
+            <p id="backup-content">${backup_content(name, content.entries.len(), content.listed().len())}</p>
+            $ways
+            <form data-event="cancelBackup"><button>$CANCEL</button></form>
+        </div>
+        """
+}

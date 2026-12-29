@@ -75,6 +75,43 @@ pub fn Playlist.add(mut playlist: Playlist, id: str, now: u64) {
     playlist.order.put_first(id, now)
 }
 
+/// Makes `next` the playlist, as a change made now to each part that differs.
+pub fn Playlist.become(mut playlist: Playlist, next: Playlist, now: u64) {
+    playlist.rename(next.title.text, now)
+    if playlist.deletion.deleted != next.deletion.deleted { playlist.set_deleted(next.deletion.deleted, now) }
+    for id in playlist.games.keys() {
+        if playlist.has(id) && !next.has(id) { playlist.set_added_at(id, .None, now) }
+    }
+    for (id, game) in next.games.entries() {
+        if !playlist.games.contains(id) {
+            playlist.games.insert(id.clone(), game)
+        } else if playlist.added_at(id) != game.added_at {
+            playlist.set_added_at(id, game.added_at, now)
+        }
+    }
+    playlist.order.become(next.order, now)
+}
+
+/// Prepares a playlist of a backup for its merge with `here`, so that neither the deletion of the one here nor a game
+/// taken out of it wins.
+pub fn Playlist.outlast_removals(mut playlist: Playlist, here: Playlist) {
+    playlist.created_at = here.created_at
+    if here.deletion.deleted { playlist.deletion = Deletion { at: later_than(here.deletion.at, 0), deleted: false } }
+    playlist.games.for_each_mut { id, mut game =>
+        if !here.has(id) && here.games.get_cloned(id) is .Some(out) { game.at = later_than(out.at, game.at) }
+    }
+}
+
+/// The id of the playlist here that one of a backup stands for: the same one, or else one of the same name, or else
+/// none, which gives its own id. One that the backup also has, under its own id, is another playlist.
+pub fn Library.counterpart(library: Library, id: str, playlist: Playlist, backup: Library) -> str {
+    if library.playlist(id) is .Some(_) { return id.clone() }
+    for here in library.listed() {
+        if !backup.playlists.contains(here.id) && is_same_name(here.name, playlist.title.text) { return here.id.clone() }
+    }
+    id.clone()
+}
+
 /// The later of each part.
 pub fn Playlist.merge(move mine: Playlist, move theirs: Playlist) -> Playlist {
     let order = mine.order.merge(theirs.order)

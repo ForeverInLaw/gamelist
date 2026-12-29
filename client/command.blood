@@ -8,6 +8,8 @@ pub enum Command {
     Save { document: str }
     /// Give the visitor a file.
     Download { name: str, text: str }
+    /// Read the file chosen in the field with this id. Answered later by `BackupRead`.
+    ReadBackup { id: str }
     /// Ask the server for games. Answered later by `SearchAnswered` with the same `request`.
     Search { request: str, text: str }
     /// Put a text into a field.

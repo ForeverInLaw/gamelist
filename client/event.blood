@@ -18,8 +18,19 @@ pub enum Event {
     RetrySave
     /// Take out the saved document that could not be read, as it is.
     DownloadStored
-    /// Take out the list on the page.
+    /// Take out the list on the page as a backup.
     DownloadList
+    /// A file was chosen to be loaded; `size` is in bytes.
+    BackupChosen { size: u64 }
+    /// The answer to `ReadBackup`; no text if the browser could not read the file.
+    BackupRead { name: str, text: Option<str> }
+    /// Take the games and playlists of the file that was read into the list.
+    MergeBackup
+    /// Make the file that was read the list.
+    ReplaceWithBackup
+    CancelBackup
+    /// Go on with the list on the page in place of saved data that is damaged.
+    StartOver
     /// Find games by the text in the search field.
     Search { text: str }
     /// What the server said to the `Search` command with this `request`: an HTTP status, 0 when there
@@ -57,7 +68,7 @@ pub enum Event {
     Rate { id: str, rating: str }
     /// The whole text, sent in the pauses of typing.
     WriteNote { id: str, note: str }
-    /// Take back the last removal, of a game or a playlist.
+    /// Take back the last removal, of a game or a playlist, or the loading of a backup.
     UndoRemove
     /// An image could not be loaded; `url` is its `src` as the page has it.
     CoverFailed { url: str }

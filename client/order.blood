@@ -69,6 +69,18 @@ pub fn Order.choose(mut order: Order, sort: Sort, now: u64) {
     if order.choice.sort != sort { order.choice = Choice { at: later_than(order.choice.at, now), sort } }
 }
 
+/// Makes `next` the order, as a change made now to each part that differs.
+pub fn Order.become(mut order: Order, next: Order, now: u64) {
+    order.choose(next.choice.sort, now)
+    for (id, place) in next.places.entries() {
+        if order.places.get_cloned(id) is .Some(known) {
+            if known.rank != place.rank { order.set_rank(id, place.rank, now) }
+        } else {
+            order.places.insert(id.clone(), place)
+        }
+    }
+}
+
 /// The later choice of a sort, and each game where it was put later.
 pub fn Order.merge(mine: Order, theirs: Order) -> Order {
     let places = std.Map.union_with(mine.places.clone(), theirs.places.clone()) { move a, move b => std.num.max(a, b) }
@@ -113,10 +125,12 @@ priv fn Order.first_rank(order: Order) -> i64 {
 /// Gives a place to every game that has none, in the way it would have had if all were new one after another.
 pub fn Order.complete(mut order: Order, ids: Vec<str>) {
     order.places.retain { _, place => place.rank >= -RANK_LIMIT && place.rank <= RANK_LIMIT }
+    let rank = order.first_rank()
     for id in ids {
         // Not a change made by anyone, so it gives way to every real one.
         if !order.places.contains(id) {
-            order.places.insert(id.clone(), Place { at: 0, rank: order.first_rank() - RANK_STEP })
+            rank -= RANK_STEP
+            order.places.insert(id.clone(), Place { at: 0, rank })
         }
     }
 }

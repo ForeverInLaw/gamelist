@@ -1,0 +1,86 @@
+/// Reading a backup. Anyone can write such a file, so nothing in it is taken on trust: what this site could have
+/// written and what can be made so is used, any other file is refused as a whole.
+namespace client
+
+/// More than fits into a browser.
+const GAMES_LIMIT: u64 = 20_000
+const PLAYLISTS_LIMIT: u64 = 1_000
+
+/// In UTF-16 units, as `clip` counts. Longer than any name there is.
+const TEXT_LIMIT: u64 = 500
+const LINK_LIMIT: u64 = 2_000
+/// Of the platforms and genres of one game.
+const FACTS_LIMIT: u64 = 100
+const ID_LIMIT: u64 = 100
+
+/// The last moment a browser can name, in milliseconds since 1970. No change may claim to be later than any other.
+const LATEST: u64 = 8_640_000_000_000_000
+
+pub fn read_backup(text: str) -> Replica fails { Unreadable } {
+    let replica = read_document(text)?.replica.living()
+    if replica.library.entries.len() > GAMES_LIMIT { fail .Damaged }
+    if replica.library.playlists.len() > PLAYLISTS_LIMIT { fail .Damaged }
+    // Each game has one time, so fewer times than games means that two have the same id.
+    if replica.changed.len() != replica.library.entries.len() { fail .Damaged }
+
+    let entries: Vec<Entry> = []
+    for entry in replica.library.entries { entries.push(read_entry(entry)?) }
+    replica.library.entries = entries
+    replica.changed.for_each_mut { _, mut at => at = std.num.min(at, LATEST) }
+    replica.library.order.limit_times()
+
+    let playlists: std.Map<str, Playlist> = std.Map.new<str, Playlist>()
+    for (id, playlist) in replica.library.playlists.entries() { playlists.insert(id.clone(), read_playlist(id, playlist)?) }
+    replica.library.playlists = playlists
+    replica
+}
+
+priv fn read_entry(entry: Entry) -> Entry fails { Unreadable } {
+    let known = entry.game
+    let id = if known.id is .Some(game_id) { catalog_entry(game_id) } else { entry.id.clone() }
+    let of_catalog = entry.id.starts_with(CATALOG_ENTRY)
+    let name = clip(known.name.trim(), TEXT_LIMIT).trim()
+    if id != entry.id || !is_id(id) || known.id is .None && of_catalog || name.is_empty() { fail .Damaged }
+
+    let cover: Option<str> = .None
+    if known.cover is .Some(link) { cover = web_url(link) }
+    if cover is .Some(link) && clip(link, LINK_LIMIT) != link { cover = .None }
+    let rating = entry.rating
+    if rating is .Some(value) && (value < 1 || value > TOP_RATING) { rating = .None }
+    Entry {
+        id
+        game: Game {
+            id: known.id, name, year: known.year, platforms: read_facts(known.platforms), genres: read_facts(known.genres), cover,
+        }
+        added_at: entry.added_at, status: entry.status, rating, note: clip_note(entry.note),
+    }
+}
+
+priv fn read_facts(facts: Vec<str>) -> Vec<str> {
+    [clip(facts[at], TEXT_LIMIT) for at in 0..std.num.min(facts.len(), FACTS_LIMIT)]
+}
+
+priv fn read_playlist(id: str, playlist: Playlist) -> Playlist fails { Unreadable } {
+    let result = playlist.clone()
+    let name = playlist_name(playlist.title.text)
+    if !is_id(id) || name.is_empty() { fail .Damaged }
+    result.title = Title { at: std.num.min(playlist.title.at, LATEST), text: name }
+    result.games.for_each_mut { _, mut game => game.at = std.num.min(game.at, LATEST) }
+    result.order.limit_times()
+    result
+}
+
+priv fn Order.limit_times(mut order: Order) {
+    order.choice.at = std.num.min(order.choice.at, LATEST)
+    order.places.for_each_mut { _, mut place => place.at = std.num.min(place.at, LATEST) }
+}
+
+/// Ids become parts of `id` attributes. Those given out here are of letters, digits and dashes.
+priv fn is_id(text: str) -> bool {
+    if text.is_empty() || text.len() > ID_LIMIT { return false }
+    for c in text.chars() {
+        let plain = c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5A || c >= 0x61 && c <= 0x7A || c == 0x2D
+        if !plain { return false }
+    }
+    true
+}

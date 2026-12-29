@@ -42,12 +42,17 @@ fn App.show_playlist(mut app: App, id: str) -> Vec<Command> {
     []
 }
 
-/// The name as it will be kept. `own` is the id of the playlist it is for, if that exists already.
+/// The name as it will be kept; empty if nothing is left of it.
+fn playlist_name(typed: str) -> str { clip(typed.trim(), NAME_LIMIT).trim() }
+
+fn is_same_name(a: str, b: str) -> bool { std.text.lower(a) == std.text.lower(b) }
+
+/// Checks a name before it is kept. `own` is the id of the playlist it is for, if that exists already.
 priv fn App.read_name(app: App, typed: str, own: str) -> std.Result<str, str> {
-    let name = clip(typed.trim(), NAME_LIMIT).trim()
+    let name = playlist_name(typed)
     if name.is_empty() { return .Err(NAME_ERROR) }
     for other in app.library.listed() {
-        if other.id != own && std.text.lower(other.name) == std.text.lower(name) { return .Err(NAME_TAKEN) }
+        if other.id != own && is_same_name(other.name, name) { return .Err(NAME_TAKEN) }
     }
     .Ok(name)
 }

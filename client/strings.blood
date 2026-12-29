@@ -13,6 +13,32 @@ const LIST_FILE: str = "gamelist.json"
 const SAVE_REFUSED: str = "This browser refused to save your latest changes. They are only on this page for now, and closing it loses them. Removing games frees up space."
 const TRY_AGAIN: str = "Try again"
 
+const REPLACE_DAMAGED: str = "To go on here, load a backup or choose the button below. The saved data is downloaded first."
+const START_EMPTY: str = "Start with an empty list"
+const KEEP_LIST: str = "Keep the list from this page"
+const STARTED_OVER: str = "The damaged list was replaced"
+
+// The backup
+const BACKUP: str = "Backup"
+const KEPT_HERE: str = "Your list is kept only in this browser. Download a backup to keep it safe or to move it to another device."
+const DOWNLOAD_BACKUP: str = "Download backup"
+const LOAD_BACKUP: str = "Load backup"
+const LOAD: str = "Load"
+const MERGE: str = "Merge with your list"
+const REPLACE: str = "Replace your list"
+const BACKUP_LOADED: str = "Backup loaded"
+const NOTHING_TO_LOAD: str = "Your list already has everything in this backup"
+const BACKUP_TOO_LARGE: str = "This file is too large to be a backup of a list. Your list has not changed."
+const FILE_NOT_READ: str = "This file could not be opened. Choose it again."
+const NOT_A_BACKUP: str = "This file is damaged or is not a gamelist backup. Your list has not changed."
+const NEWER_BACKUP: str = "This backup is from a newer version of this site. Reload the page and load it again."
+
+fn backup_content(file: str, games: u64, playlists: u64) -> str {
+    let of_games = if games == 1 { "1 game" } else { "$games games" }
+    let of_playlists = if playlists == 1 { "1 playlist" } else { "$playlists playlists" }
+    "$file has $of_games and $of_playlists."
+}
+
 /// Followed by a link to the source.
 const CREDIT: str = "Game data from"
 

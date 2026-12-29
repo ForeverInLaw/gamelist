@@ -7,7 +7,7 @@ const UNDO_BUTTON: str = "undo-remove"
 
 pub fn page(app: App) -> html.Html {
     let recovered = if app.notice == .Some(.Recovered) { alert(RECOVERED) } else { html.Html.empty() }
-    let body = if app.blocked is .Some(blocked) { blocked_page(blocked, app.library) } else { editor(app) }
+    let body = if app.blocked is .Some(blocked) { blocked_page(blocked, app.library, app.loading) } else { editor(app) }
     html"""
         <h1>$TITLE</h1>
         $recovered
@@ -16,7 +16,7 @@ pub fn page(app: App) -> html.Html {
         """
 }
 
-priv fn alert(text: str) -> html.Html {
+fn alert(text: str) -> html.Html {
     html"""
         <p role="alert">$text</p>
         """
@@ -36,6 +36,7 @@ priv fn editor(app: App) -> html.Html {
         ${navigation(list, app.filter)}
         ${if list.entries.is_empty() { html.Html.empty() } else { sort_control(list.order) }}
         ${library_section(list, app.filter, app.open_listed(), app.failed_covers)}
+        ${backup_section(app.library, app.loading)}
         ${toast(app.notice)}
         ${open_game(app, in_card)}
         """
@@ -60,6 +61,9 @@ priv fn toast(notice: Option<Notice>) -> html.Html {
         .Some(.Placed { name, place, count }) => (placed_notice(name, place, count), html.Html.empty())
         .Some(.RemovedElsewhere { name }) => (removed_elsewhere_notice(name), html.Html.empty())
         .Some(.Removed { removed }) => (removed_notice(removed.entry.game.name), undo_form())
+        .Some(.Loaded { .. }) => (BACKUP_LOADED, undo_form())
+        .Some(.NothingToLoad) => (NOTHING_TO_LOAD, html.Html.empty())
+        .Some(.StartedOver { .. }) => (STARTED_OVER, undo_form())
         _ => ("", html.Html.empty())
     }
     html"""
