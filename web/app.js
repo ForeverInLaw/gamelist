@@ -23,7 +23,7 @@ const message = (event) => ({ event, context: { newId: crypto.randomUUID(), now:
 /** Starts a client from the saved document. */
 function open(afterCrash) {
   send = startClient(module);
-  apply(send(message({ type: "opened", stored: readDocument(), after_crash: afterCrash })));
+  apply(send(message({ type: "opened", stored: readDocument(), after_crash: afterCrash, fragment: location.hash })));
 }
 
 function apply({ html, commands }) {
@@ -179,10 +179,15 @@ root.addEventListener("error", ({ target }) => {
   if (target instanceof HTMLImageElement) guard(() => dispatch({ type: "coverFailed", url: target.getAttribute("src") }));
 }, true);
 
+// Only the fragment tells a shared list from the visitor's own, so one page serves both, and going back and forward
+// between them loads nothing.
+const followAddress = () => guard(() => dispatch({ type: "addressChanged", fragment: location.hash }));
+
 const loading = await loadModule().catch((error) => error);
 guard(() => {
   if (loading instanceof Error) throw loading;
   module = loading;
   open(false);
   onDocumentChange(() => guard(settle));
+  addEventListener("hashchange", followAddress);
 });
