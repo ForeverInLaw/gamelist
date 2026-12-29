@@ -13,7 +13,7 @@
   --field: rgb(255 255 255 / 0.12);
   --field-hover: rgb(255 255 255 / 0.22);
   --text: #f4f4f4;
-  --text-dim: #d0d0d0;
+  --text-dim: #d6d6d6;
   --paper: #f4f4f4;           /* what is lit: a pressed button, a toast */
   --on-paper: #000;
   --lamp: #ebebeb;            /* the chosen one among its neighbours, in the light of a cover */
