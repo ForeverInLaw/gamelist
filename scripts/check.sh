@@ -1,5 +1,5 @@
 #!/bin/bash
-# Every check: the compiler, the tests, and one visit in a real browser to the image that gets deployed.
+# Every check: the compiler, the tests, and visits in three real browsers to the image that gets deployed.
 # Needs Linux with Docker and curl. Uses its own compose project, so a running site is left alone.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,8 +24,8 @@ compiler() {
 
 browser_image() { docker build --quiet --tag "$project-e2e" e2e; }
 
-visit() {
-  docker run --rm --init --cpus 2 --memory 2g --network "container:$(docker compose ps -q site)" "$project-e2e"
+visit() { # arguments for Playwright
+  docker run --rm --init --cpus 1.6 --memory 2300m --network "container:$(docker compose ps -q site)" "$project-e2e" npx playwright test "$@"
 }
 
 # Kills the server the way a trap would and waits for Docker to bring it back.
@@ -52,9 +52,17 @@ finish() { # job, title, log
 }
 finish $browser "browser image" "$work/browser.log"
 finish $site "site image" "$work/site.log"
-if [ $failed = 0 ]; then
-  visit && comes_back || { failed=1; docker compose logs site; }
-fi
 finish $compiler "blood check, lint, test" "$work/compiler.log"
 tail -n 2 "$work/compiler.log"
+# After the compiler, so that all of this together stays within 6 processors and 8 GB.
+if [ $failed = 0 ]; then
+  visit --project=chromium --project=firefox >"$work/visits.log" 2>&1 & visits=$!
+  visit --project=webkit --shard=1/2 >"$work/webkit-1.log" 2>&1 & webkit_1=$!
+  visit --project=webkit --shard=2/2 >"$work/webkit-2.log" 2>&1 & webkit_2=$!
+  finish $visits "visits in Chromium and Firefox" "$work/visits.log"
+  finish $webkit_1 "visits in WebKit, first half" "$work/webkit-1.log"
+  finish $webkit_2 "visits in WebKit, second half" "$work/webkit-2.log"
+  tail -qn 3 "$work"/{visits,webkit-1,webkit-2}.log
+  [ $failed = 0 ] && comes_back || { failed=1; docker compose logs site; }
+fi
 exit $failed

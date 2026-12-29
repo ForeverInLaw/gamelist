@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { atRest } from "./at-rest.js";
 import { addByHand } from "./by-hand.js";
+import { sortBy, sortedBy } from "./lists.js";
+import { phone } from "./phone.js";
 
 // Everything is on screen, so that the mouse can reach it. The tests that are about scrolling have a smaller screen.
 test.use({ viewport: { width: 1000, height: 2400 } });
@@ -8,7 +10,6 @@ test.use({ viewport: { width: 1000, height: 2400 } });
 const library = (page) => page.getByRole("list", { name: "Library" });
 const names = (page) => library(page).getByRole("heading");
 const tile = (page, name) => library(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
-const sort = (page, name) => page.getByRole("group", { name: "Sort by" }).getByRole("radio", { name });
 const handle = (page, name) => page.getByRole("button", { name: `Move ${name}`, exact: true });
 const said = (page) => page.getByRole("status");
 
@@ -16,7 +17,7 @@ const said = (page) => page.getByRole("status");
 async function start(page, ...added) {
   await page.goto("/");
   await addByHand(page, ...added);
-  await sort(page, "Manual").check();
+  await sortBy(page, "Manual");
   await atRest(page);
 }
 
@@ -59,18 +60,21 @@ test("a sort is chosen by keyboard and mouse, and is there after a reload togeth
   await drag(page, "Portal", "Hades");
   await expect(names(page)).toHaveText(["Portal", "Hades", "Celeste"]);
 
-  await sort(page, "Title").click();
+  await sortBy(page, "Title");
+  await expect(page.getByRole("group", { name: "Sort by" })).toBeHidden();
   await expect(names(page)).toHaveText(["Celeste", "Hades", "Portal"]);
   await expect(page.getByRole("button", { name: /^Move/ })).toHaveCount(0);
   await page.reload();
-  await expect(sort(page, "Title")).toBeChecked();
+  await expect(sortedBy(page, "Title")).toBeVisible();
   await expect(names(page)).toHaveText(["Celeste", "Hades", "Portal"]);
 
-  await sort(page, "Title").focus();
+  await sortedBy(page, "Title").press("Enter");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(sort(page, "Manual")).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Manual" })).toBeFocused();
   await expect(names(page)).toHaveText(["Portal", "Hades", "Celeste"]);
+  await page.keyboard.press("Escape");
+  await expect(sortedBy(page, "Manual")).toBeFocused();
 });
 
 test("a game is dragged by its cover with the mouse, stays the same element, and its card does not open", async ({ page }) => {
@@ -90,8 +94,9 @@ test("a game is dragged by its cover with the mouse, stays the same element, and
   await expect(page.getByRole("dialog", { name: "One" })).toBeVisible();
 });
 
-test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card, and at the edge the page scrolls along", async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 400, height: 700 } });
+test("a finger drags a game after a short hold; without it the page scrolls and a tap opens the card, and at the edge the page scrolls along", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "No other browser lets a test touch the screen the way a finger does");
+  const page = await browser.newPage(phone(browserName, { width: 400, height: 700 }));
   // Enough of them for a page to scroll through.
   const added = ["One", "Two", ...Array.from({ length: 16 }, (_, at) => `Game ${at + 3}`)];
   await start(page, ...added);

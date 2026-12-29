@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { addByHand, nameField } from "./by-hand.js";
 import { stubSearch } from "./catalog.js";
+import { phone } from "./phone.js";
 
 const MARKUP = `<img src=x onerror="alert(1)"> & "quotes"`;
 
@@ -13,7 +14,6 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
 
   const field = page.getByLabel("Game name");
   const library = page.getByRole("list", { name: "Library" });
-  const tiles = library.getByRole("listitem");
   const names = library.getByRole("heading");
   const add = async (name) => {
     await nameField(page);
@@ -30,22 +30,24 @@ test("a visitor finds games, adds them, reloads, and survives a crash of the cli
   await test.step("games are found and added from the keyboard", async () => {
     await page.getByLabel("Search games").pressSequentially("es");
     await expect(page.getByText("2 games found")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Search results" }).getByRole("listitem").first()).toContainText("2020 PC, Switch");
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect(names).toHaveText(["Hades"]);
-    await expect(tiles.first()).toContainText("2020 PC, Switch");
     await expect(page.getByRole("button", { name: "In library: Hades (2020)" })).toBeFocused();
   });
 
   await test.step("a new tile leaves the other elements and the focus alone", async () => {
     const input = await page.getByRole("button", { name: "Add Celeste (2018)" }).elementHandle();
-    const first = await tiles.first().elementHandle();
+    const first = await page.locator("#library > li").first().elementHandle();
 
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
-    await expect(names).toHaveText(["Celeste", "Hades"]);
+    await expect(page.getByRole("button", { name: "In library: Celeste (2018)" })).toBeFocused();
     expect(await input.evaluate((node) => node.isConnected && node === document.activeElement)).toBe(true);
     expect(await first.evaluate((node) => node === document.querySelector("#library").lastElementChild)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(names).toHaveText(["Celeste", "Hades"]);
   });
 
   await test.step("a name with markup is text", async () => {
@@ -165,8 +167,8 @@ test.describe("statuses", () => {
   });
 });
 
-test("on a phone the navigation is folded away, and everything is done with a finger", async ({ browser }) => {
-  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+test("on a phone the navigation is folded away, and everything is done with a finger", async ({ browser, browserName }) => {
+  const page = await browser.newPage(phone(browserName));
   const views = page.getByRole("button", { name: /^All/ });
   const filter = (name) => page.getByRole("navigation").getByRole("button", { name });
   await page.goto("/");

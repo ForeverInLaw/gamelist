@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { addByHand } from "./by-hand.js";
 import { stubGames, stubSearch } from "./catalog.js";
+import { choose } from "./lists.js";
 
 const hades = { id: 113112, name: "Hades", year: 2020, platforms: ["PC"], genres: ["Indie"], cover: null };
 const doom = { id: 7351, name: "Doom", year: 2016, platforms: ["PC"], genres: ["Shooter"], cover: null };
@@ -14,7 +15,9 @@ async function fill(page) {
   await page.goto("/");
   await page.getByLabel("Search games").fill("a game");
   for (const name of ["Add Doom (2016)", "Add Hades (2020)"]) await page.getByRole("button", { name }).click();
+  await page.getByRole("button", { name: "Close" }).click();
   await addByHand(page, "My own game");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open Hades" }).click();
   await page.getByRole("radio", { name: "9" }).check();
   await page.getByRole("button", { name: "Close" }).click();
@@ -23,11 +26,14 @@ async function fill(page) {
   await page.getByRole("button", { name: "Close" }).click();
 }
 
-test("a copied link opens the list in another browser, where its games can be taken over", async ({ browser }) => {
-  const mine = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+test("a copied link opens the list in another browser, where its games can be taken over", async ({ browser, browserName }) => {
+  // Only Chromium can give a test leave to read the clipboard.
+  const isReal = browserName === "chromium";
+  const mine = await browser.newContext(isReal ? { permissions: ["clipboard-read", "clipboard-write"] } : {});
+  if (!isReal) await mine.addInitScript(keepCopies);
   const page = await mine.newPage();
   await fill(page);
-  await page.getByRole("button", { name: "Copy link to library" }).click();
+  await choose(page, "Copy link to library");
   await expect(status(page)).toHaveText("Link copied. Your notes are not in it.");
   const link = await page.evaluate(() => navigator.clipboard.readText());
 
@@ -73,7 +79,7 @@ test("without the clipboard the link is there, selected, to copy by hand", async
   });
   await page.goto("/");
   await addByHand(page, "Hades");
-  await page.getByRole("button", { name: "Copy link to library" }).click();
+  await choose(page, "Copy link to library");
   const field = page.getByRole("textbox", { name: "Link", exact: true });
   await expect(field).toBeFocused();
   const link = await field.inputValue();
@@ -81,3 +87,10 @@ test("without the clipboard the link is there, selected, to copy by hand", async
   await page.goto(link);
   await expect(shared(page).getByRole("heading")).toHaveText(["Hades"]);
 });
+
+/** A clipboard that only this page has. */
+function keepCopies() {
+  let copy = "";
+  navigator.clipboard.writeText = async (text) => { copy = text; };
+  navigator.clipboard.readText = async () => copy;
+}

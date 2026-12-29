@@ -23,7 +23,7 @@ test("a card opens over the page and closes with Escape, a press outside and its
   const ways = [
     () => page.keyboard.press("Escape"),
     () => pressOutside(page),
-    () => page.getByRole("button", { name: "Close" }).click(),
+    () => card(page, "Hades").getByRole("button", { name: "Close" }).click(),
   ];
   for (const close of ways) {
     await cover(page, "Hades").press("Enter");

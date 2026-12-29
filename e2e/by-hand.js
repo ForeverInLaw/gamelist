@@ -1,7 +1,9 @@
+import { choose } from "./lists.js";
+
 /** The field for the name of a game typed in by hand. The form around it is closed until it is asked for. */
 export async function nameField(page) {
   const field = page.getByLabel("Game name");
-  if (!await field.isVisible()) await page.getByRole("button", { name: "Add by hand" }).click();
+  if (!await field.isVisible()) await choose(page, "Add by hand");
   return field;
 }
 

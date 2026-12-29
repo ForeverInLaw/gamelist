@@ -2,25 +2,18 @@ import { expect, test } from "@playwright/test";
 import { atRest } from "./at-rest.js";
 import { addByHand } from "./by-hand.js";
 import { stubSearch } from "./catalog.js";
+import { choose, createPlaylist, lists, listNamed, newName, openList, openLists, sortBy, sortedBy } from "./lists.js";
 
-const playlists = (page) => page.getByRole("navigation", { name: "Playlists" });
-const opener = (page, name) => playlists(page).getByRole("button", { name });
-const newName = (page) => playlists(page).getByRole("textbox", { name: "New playlist" });
 const grid = (page, name) => page.getByRole("list", { name, exact: true });
 const names = (page, name) => grid(page, name).getByRole("heading");
 const card = (page, name) => page.getByRole("dialog", { name });
 const choice = (page, name) => page.getByRole("group", { name: "Playlists" }).getByRole("checkbox", { name });
-const sort = (page, name) => page.getByRole("group", { name: "Sort by" }).getByRole("radio", { name });
-
-async function create(page, name) {
-  await newName(page).fill(name);
-  await newName(page).press("Enter");
-}
 
 test("a playlist is created, filled, renamed, deleted and brought back from the keyboard", async ({ page }) => {
   await stubSearch(page, () => [{ id: 1, name: "Overcooked", year: 2016, platforms: ["PC"], genres: [], cover: null }]);
   await page.goto("/");
   await addByHand(page, "Hades");
+  await listNamed(page, "Library").press("Enter");
   await newName(page).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Enter a name.")).toBeVisible();
@@ -28,30 +21,34 @@ test("a playlist is created, filled, renamed, deleted and brought back from the 
 
   await page.keyboard.type("Co-op");
   await page.keyboard.press("Enter");
-  await expect(opener(page, "Co-op 0")).toBeFocused();
+  await expect(listNamed(page, "Co-op")).toBeFocused();
+  await expect(lists(page)).toBeHidden();
+  await openLists(page);
   await expect(newName(page)).toHaveValue("");
+  await page.keyboard.press("Escape");
   await expect(page.getByText("This playlist is empty")).toBeVisible();
 
   await page.getByLabel("Search games").fill("over");
   await page.getByRole("button", { name: "Add Overcooked (2016)" }).press("Enter");
   await expect(page.getByRole("button", { name: "In playlist: Overcooked (2016)" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Search games")).toBeFocused();
   await addByHand(page, "Portal 2");
   await expect(names(page, "Co-op")).toHaveText(["Portal 2", "Overcooked"]);
 
-  await page.getByRole("button", { name: "Rename" }).press("Enter");
+  await choose(page, "Rename");
   const field = page.getByRole("textbox", { name: "Playlist name" });
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("Co-op");
   await page.keyboard.type(" with Bob");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Co-op with Bob" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Rename" })).toBeFocused();
+  await expect(listNamed(page, "Co-op with Bob")).toBeFocused();
 
-  await page.getByRole("button", { name: "Delete playlist" }).press("Enter");
+  await choose(page, "Delete playlist");
   await expect(names(page, "Library")).toHaveText(["Portal 2", "Overcooked", "Hades"]);
   await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(opener(page, "Co-op with Bob 2")).toBeFocused();
+  await expect(listNamed(page, "Co-op with Bob")).toBeFocused();
   await expect(names(page, "Co-op with Bob")).toHaveText(["Portal 2", "Overcooked"]);
 
   await page.getByRole("button", { name: "Remove Portal 2 from Co-op with Bob" }).press("Enter");
@@ -61,16 +58,17 @@ test("a playlist is created, filled, renamed, deleted and brought back from the 
 
   await page.reload();
   await expect(names(page, "Library")).toHaveText(["Portal 2", "Overcooked", "Hades"]);
-  await expect(opener(page, "Co-op with Bob 2")).toBeVisible();
+  await expect((await openLists(page)).getByRole("button", { name: "Co-op with Bob 2" })).toBeVisible();
 });
 
 test("in its card a game is put into playlists by mouse, touch and keyboard, and into a new one", async ({ browser }) => {
   const page = await browser.newPage({ hasTouch: true });
   await page.goto("/");
   await addByHand(page, "Hades", "Celeste");
-  for (const name of ["Co-op", "Solo", "Short"]) await create(page, name);
-  await opener(page, "Library").click();
+  for (const name of ["Co-op", "Solo", "Short"]) await createPlaylist(page, name);
+  await openList(page, "Library");
   await page.getByRole("button", { name: "Open Hades" }).click();
+  await card(page, "Hades").getByRole("button", { name: "Add to a playlist" }).click();
 
   await choice(page, "Co-op").click();
   await choice(page, "Solo").tap();
@@ -94,9 +92,14 @@ test("in its card a game is put into playlists by mouse, touch and keyboard, and
   await expect(field).toHaveValue("");
 
   await page.keyboard.press("Escape");
+  await expect(card(page, "Hades").getByRole("button", { name: "In Co-op, Solo, Weekend" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Open Hades" })).toBeFocused();
-  for (const name of ["Co-op 1", "Solo 1", "Short 0", "Weekend 1"]) await expect(opener(page, name)).toBeVisible();
+  await openLists(page);
+  for (const name of ["Co-op 1", "Solo 1", "Short 0", "Weekend 1"]) await expect(lists(page).getByRole("button", { name })).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Open Celeste" }).click();
+  await card(page, "Celeste").getByRole("button", { name: "Add to a playlist" }).click();
   await expect(choice(page, "Weekend")).not.toBeChecked();
   await page.close();
 });
@@ -104,9 +107,9 @@ test("in its card a game is put into playlists by mouse, touch and keyboard, and
 test("each list has a sort and an order of its own, and a drag in a playlist leaves the library alone", async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 2400 });
   await page.goto("/");
-  await create(page, "Co-op");
+  await createPlaylist(page, "Co-op");
   await addByHand(page, "One", "Two", "Three");
-  await sort(page, "Manual").check();
+  await sortBy(page, "Manual");
   await atRest(page);
   const at = async (name, x) => {
     const box = await grid(page, "Co-op").getByRole("listitem").filter({ hasText: name }).boundingBox();
@@ -120,38 +123,38 @@ test("each list has a sort and an order of its own, and a drag in a playlist lea
   await page.mouse.up();
   await expect(names(page, "Co-op")).toHaveText(["Two", "One", "Three"]);
 
-  await opener(page, "Library").click();
-  await expect(sort(page, "Recently added")).toBeChecked();
+  await openList(page, "Library");
+  await expect(sortedBy(page, "Recently added")).toBeVisible();
   await expect(names(page, "Library")).toHaveText(["Three", "Two", "One"]);
-  await sort(page, "Title").check();
-  await opener(page, "Co-op 3").click();
-  await expect(sort(page, "Manual")).toBeChecked();
+  await sortBy(page, "Title");
+  await openList(page, "Co-op 3");
+  await expect(sortedBy(page, "Manual")).toBeVisible();
   await expect(names(page, "Co-op")).toHaveText(["Two", "One", "Three"]);
   await page.reload();
-  await expect(sort(page, "Title")).toBeChecked();
-  await opener(page, "Co-op 3").click();
+  await expect(sortedBy(page, "Title")).toBeVisible();
+  await openList(page, "Co-op 3");
   await expect(names(page, "Co-op")).toHaveText(["Two", "One", "Three"]);
 });
 
 test("another tab's change to playlists leaves a half-typed name alone, and a deletion there opens the library here", async ({ context }) => {
   const [one, two] = [await context.newPage(), await context.newPage()];
   await one.goto("/");
-  await create(one, "Co-op");
+  await createPlaylist(one, "Co-op");
   await addByHand(one, "Hades");
   await two.goto("/");
-  await opener(two, "Co-op 1").click();
-  await two.getByRole("button", { name: "Rename" }).click();
+  await openList(two, "Co-op 1");
+  await choose(two, "Rename");
   const field = two.getByRole("textbox", { name: "Playlist name" });
   await field.fill("Friends");
   await addByHand(one, "Celeste");
   await expect(names(two, "Co-op")).toHaveText(["Celeste", "Hades"]);
   await expect(field).toHaveValue("Friends");
   await field.press("Enter");
-  await expect(opener(one, "Friends 2")).toBeVisible();
+  await expect(listNamed(one, "Friends")).toBeVisible();
 
-  await one.getByRole("button", { name: "Delete playlist" }).click();
+  await choose(one, "Delete playlist");
   await expect(two.getByRole("status")).toHaveText("Friends was deleted in another tab");
   await expect(names(two, "Library")).toHaveText(["Celeste", "Hades"]);
   await one.getByRole("button", { name: "Undo" }).click();
-  await expect(opener(two, "Friends 2")).toBeVisible();
+  await expect((await openLists(two)).getByRole("button", { name: "Friends 2" })).toBeVisible();
 });
