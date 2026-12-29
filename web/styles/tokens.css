@@ -1,0 +1,61 @@
+/* The rules every screen is drawn from. The page has no colour of its own: it is black and white, and
+   colour comes only from covers, as --lamp and --ink, which web/motion/ sets from the cover's image. */
+@font-face { font-family: Anybody; src: url("/assets/fonts/anybody-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap; }
+@font-face { font-family: Archivo; src: url("/assets/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+/* Neither of the two has Cyrillic. */
+@font-face { font-family: "Roboto Flex"; src: url("/assets/fonts/roboto-flex-cyrillic.woff2") format("woff2"); font-weight: 100 1000; font-stretch: 25% 151%; font-display: swap; unicode-range: U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116; }
+
+:root {
+  /* Colour */
+  --wall: #000;
+  --panel: #171717;
+  --slab: #242424;            /* a cover without an image */
+  --field: rgb(255 255 255 / 0.12);
+  --field-hover: rgb(255 255 255 / 0.22);
+  --text: #f4f4f4;
+  --text-dim: #d0d0d0;
+  --paper: #f4f4f4;           /* what is lit: a pressed button, a toast */
+  --on-paper: #000;
+  --lamp: #ebebeb;            /* the chosen one among its neighbours, in the light of a cover */
+  --ink: #fafafa;             /* large type in the light of a cover */
+
+  /* Type. Anybody is for names, Archivo for everything else. */
+  --font-text: Archivo, "Roboto Flex", system-ui, sans-serif;
+  --font-name: Anybody, "Roboto Flex", "Arial Black", sans-serif;
+  --size-small: 0.8125rem;
+  --size-text: 1rem;
+  --size-large: 1.3125rem;
+  --size-name: clamp(1.75rem, 3.4vw, 3.25rem);
+  --size-lead: clamp(2.25rem, 6vw, 5rem);
+
+  /* Space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 14px;
+  --space-4: 20px;
+  --space-5: 28px;
+  --space-6: 40px;
+  --gutter: var(--space-6);
+  --radius-cover: 2px;
+  --radius: 3px;
+  --touch: 44px;              /* the least size of a target for a finger */
+
+  /* Motion, on the scale of transitions.dev */
+  --duration-press: 160ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-slow: 400ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layers. The browser's top layer, with dialogs and popovers, is above them all. */
+  --layer-room: 0;
+  --layer-wall: 1;
+  --layer-shade: 2;
+  --layer-lit: 3;
+  --layer-bar: 10;
+  --layer-beam: 20;
+  --layer-ghost: 21;
+  --layer-flight: 22;
+  --layer-toast: 30;
+}
+@media (max-width: 47.99em) { :root { --gutter: var(--space-3); } }

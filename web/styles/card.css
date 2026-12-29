@@ -1,0 +1,73 @@
+/* One game over the whole screen: its cover on one side throws light across the other. */
+#card { background: #000; border: 0; color: inherit; display: block; height: 100dvh; inset: 0; margin: 0; max-height: none; max-width: none; overflow: hidden auto; overscroll-behavior: contain; padding: 0; position: fixed; scrollbar-width: none; width: 100%; z-index: var(--layer-ghost); }
+#card::backdrop { background: none; }
+/* The light is under the dialog, once there is one. */
+:root[data-motion-light] #card { background: none; }
+
+/* Only the controls take presses. A press on anything else reaches the dialog, and that closes it. */
+.card { --cover: 75dvh; --title: min(30dvh, 19rem); display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) var(--cover); height: 100%; min-height: 34rem; padding: var(--space-4) 0 var(--space-4) var(--gutter); pointer-events: none; position: relative; }
+.card-close, .card-controls { pointer-events: auto; z-index: 1; }
+.card-cover { inset: 0 0 0 auto; position: absolute; transform-origin: 0 0; width: var(--cover); }
+.card-cover .cover { border-radius: 0; }
+.card-close { justify-self: start; }
+.card-close button { align-items: center; display: flex; gap: var(--space-2); min-height: var(--touch); }
+.card-close button::before { background: linear-gradient(currentColor, currentColor) center / 100% 1.75px no-repeat, linear-gradient(currentColor, currentColor) center / 1.75px 100% no-repeat; content: ""; height: 14px; rotate: 45deg; width: 14px; }
+
+.card-controls { align-self: center; display: grid; gap: var(--space-4); grid-column: 1; justify-items: start; max-width: 38rem; padding: var(--space-3) var(--space-5) var(--space-3) 0; width: 100%; }
+.card-controls form, .card-controls fieldset { width: 100%; }
+.card dl { color: var(--ink); display: flex; flex-wrap: wrap; gap: 0 18px; }
+
+.statuses form { display: flex; flex-wrap: wrap; gap: 0 24px; }
+.statuses button { color: var(--text-dim); font-size: var(--size-large); font-weight: 600; min-height: var(--touch); }
+.statuses [aria-pressed=true] { color: var(--lamp); }
+
+.rate fieldset { display: grid; gap: 3px; grid-template-columns: 3.25rem repeat(10, 1fr); }
+.rate label { cursor: pointer; display: grid; font-variant-numeric: tabular-nums; min-height: 4rem; padding-bottom: var(--space-2); place-items: end center; position: relative; }
+.rate label:nth-of-type(n + 2) { background: var(--field); }
+.rate label:first-of-type { color: var(--text-dim); place-items: end start; }
+.rate label:first-of-type:has(:checked) { color: var(--text); }
+.rate input { cursor: pointer; inset: 0; margin: 0; opacity: 0; position: absolute; }
+/* Lit up to the rating given. */
+.rate label:nth-of-type(n + 2):is(:has(:checked), :has(~ label :checked)) { background: var(--lamp); color: #000; font-weight: 700; }
+.rate label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 3px; z-index: 1; }
+
+.playlists { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.card .playlists form { align-items: center; display: flex; gap: var(--space-2); width: auto; }
+.playlists label { align-items: center; cursor: pointer; display: flex; gap: var(--space-2); min-height: var(--touch); overflow-wrap: anywhere; }
+.playlists [type=checkbox] { accent-color: var(--lamp); background: none; height: 18px; margin: 0; min-height: 0; padding: 0; width: 18px; }
+.playlists div { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.playlists div label { color: var(--text-dim); }
+.playlists div input { min-height: 36px; width: 9rem; }
+
+.note label { color: var(--text-dim); display: block; font-size: var(--size-small); }
+.note textarea { background: none; border-bottom: 1px solid rgb(255 255 255 / 0.45); border-radius: 0; field-sizing: content; max-height: 7.5em; min-height: var(--touch); padding: 9px 0; resize: none; }
+.note textarea:focus { border-color: var(--lamp); box-shadow: 0 1px 0 var(--lamp); outline: 0; }
+#note-full:not(:empty) { font-size: var(--size-small); padding-top: var(--space-1); }
+.card .remove button { color: var(--text-dim); min-height: 32px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+@media (hover: hover) {
+  .statuses button:not([aria-pressed=true]):hover, .card .remove button:hover, .rate label:first-of-type:hover { color: var(--text); }
+  .rate label:nth-of-type(n + 2):not(:has(:checked), :has(~ label :checked)):hover { background: var(--field-hover); }
+}
+
+/* Without motion the name is a plain heading; web/motion/title.js sets it across the whole width. */
+.card h2 { color: var(--ink); font: 750 clamp(2.5rem, 7vw, 6rem)/0.86 var(--font-name); grid-column: 1 / -1; grid-row: 3; max-height: var(--title); overflow-wrap: anywhere; padding-right: var(--gutter); z-index: 1; }
+.card h2:has([data-motion-line]) { contain: layout size; }
+.card h2 [data-motion-line] { display: block; white-space: nowrap; }
+.card::after { background: linear-gradient(transparent, rgb(0 0 0 / 0.72) 55%, rgb(0 0 0 / 0.8)); content: ""; inset: auto 0 0; height: 58%; position: absolute; }
+
+@media (max-height: 50rem) and (min-aspect-ratio: 6/5) {
+  .card-controls { gap: var(--space-2); }
+  .rate label { min-height: 3.25rem; }
+}
+@media (max-aspect-ratio: 6/5) {
+  .card { --cover: min(100vw, 66dvh); --title: 17dvh; align-content: start; display: flex; flex-direction: column; height: auto; min-height: 100%; padding: calc(var(--cover) * 4 / 3 - 9rem) var(--space-4) max(var(--space-5), env(safe-area-inset-bottom)); }
+  .card-cover { aspect-ratio: 3 / 4; inset: 0 auto auto 50%; translate: -50%; }
+  .card::after { background: linear-gradient(transparent, rgb(0 0 0 / 0.88) 10rem, #000 17rem, #000 19rem, rgb(0 0 0 / 0.55) 34rem); height: auto; top: calc(var(--cover) * 4 / 3 - 19rem); }
+  .card h2 { font-size: clamp(2.5rem, 13vw, 5rem); padding: 0; }
+  .card-controls { max-width: none; padding: var(--space-4) 0 0; }
+  .card-close { left: 12px; position: absolute; top: max(12px, env(safe-area-inset-top)); }
+  .card-close button { background: #000; border-radius: var(--radius); font-size: 0; justify-content: center; width: var(--touch); }
+  .rate fieldset { grid-template-columns: 2.75rem repeat(10, 1fr); }
+  .rate label { min-height: 3rem; }
+}

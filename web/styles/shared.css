@@ -1,0 +1,10 @@
+/* A list someone shared, in place of the visitor's own. */
+#shared { display: grid; gap: var(--space-4); justify-items: start; padding: var(--space-3) var(--gutter) var(--space-6); position: relative; z-index: var(--layer-lit); }
+#shared h2 { font: 700 var(--size-name)/0.95 var(--font-name); overflow-wrap: anywhere; }
+#shared header { display: grid; gap: var(--space-2); }
+#shared-games { display: grid; gap: var(--space-5) var(--space-3); grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); width: 100%; }
+#shared-games li { font-size: var(--size-small); min-width: 0; overflow-wrap: anywhere; }
+#shared-games .cover { height: auto; }
+#shared-games h3 { font-size: var(--size-text); line-height: 1.2; margin-block: var(--space-2) var(--space-1); }
+#shared-games form { margin-top: var(--space-2); }
+#shared-games [aria-disabled] { background: var(--field); color: var(--text-dim); cursor: default; }

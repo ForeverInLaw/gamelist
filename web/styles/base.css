@@ -1,0 +1,38 @@
+/* The page and the parts every screen is made of. */
+*, ::before, ::after { box-sizing: border-box; }
+:root { color-scheme: dark; scrollbar-color: #5a5a5a var(--wall); scrollbar-width: thin; }
+html { background: var(--wall); overflow-y: scroll; scroll-padding: 5.5rem 0 6rem; -webkit-text-size-adjust: 100%; }
+html:has(dialog[open]) { overflow: hidden; }
+body:has(dialog[open]) { padding-inline-end: var(--scrollbar, 0); }
+body { margin: 0; color: var(--text); font: 500 var(--size-text)/1.4 var(--font-text); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, p, ul, dl, dd, fieldset { margin: 0; padding: 0; }
+ul { list-style: none; }
+fieldset { border: 0; min-width: 0; }
+main:focus { outline: 0; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+button, input, textarea { color: inherit; font: inherit; }
+button { background: none; border: 0; cursor: pointer; padding: 0; touch-action: manipulation; }
+a { color: inherit; text-underline-offset: 3px; }
+
+/* Heard, not seen. */
+legend, dt { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
+
+input:not([type=radio], [type=checkbox]), textarea { background: var(--field); border: 0; border-radius: var(--radius); min-height: var(--touch); padding: 0 12px; width: 100%; }
+input[type=file] { padding-block: 10px; }
+input::placeholder { color: var(--text-dim); opacity: 1; }
+[aria-invalid=true] { box-shadow: inset 0 0 0 2px var(--text); }
+
+/* The one thing to do here. */
+.main-button, #add-game button, #backup button, #shared button, .notice button { background: var(--paper); border-radius: var(--radius); color: var(--on-paper); font-weight: 650; min-height: var(--touch); padding: 0 var(--space-4); }
+
+/* A short list of choices next to the button that opened it. */
+.menu { background: var(--panel); border: 0; border-radius: 4px; box-shadow: 0 12px 40px #000; color: var(--text); inset: auto; margin: 0; padding: 6px; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+.menu button { border-radius: 2px; color: var(--text-dim); display: block; min-height: 40px; padding: 0 14px; text-align: start; width: 100%; }
+.menu [aria-pressed=true] { color: var(--lamp); font-weight: 700; }
+.menu button:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .menu button:hover { background: #2e2e2e; } }
+@media (pointer: coarse) { .menu button { min-height: 48px; } }
+
+#credit { color: var(--text-dim); font-size: var(--size-small); padding: 0 var(--gutter) var(--space-6); position: relative; z-index: var(--layer-wall); }
+@media (max-width: 47.99em) { #credit { padding-bottom: 7rem; } }

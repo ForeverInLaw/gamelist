@@ -1,0 +1,121 @@
+/* The top of the page: its name, the navigation, the ways to add a game. */
+#bar { align-items: center; column-gap: var(--space-5); display: flex; flex-wrap: wrap; padding: 0 var(--gutter); position: sticky; top: 0; z-index: var(--layer-bar); }
+/* Covers pass under it, but not under its text. */
+#bar::before { background: linear-gradient(#000 calc(100% - 36px), transparent); content: ""; inset: 0 0 -28px; opacity: 0; pointer-events: none; position: absolute; z-index: -1; }
+#bar[data-motion-stuck]::before { opacity: 0.94; }
+h1 { font: 800 1.125rem/4.5rem var(--font-name); font-stretch: 130%; }
+
+#navigation ul { column-gap: 22px; display: flex; flex-wrap: wrap; }
+#navigation button { color: var(--text-dim); min-height: var(--touch); white-space: nowrap; }
+#navigation [aria-pressed=true] { color: var(--lamp); }
+[data-number] { font-size: 0.8125em; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { #navigation button:hover, #by-hand button:hover { color: var(--text); } }
+
+#by-hand { margin-inline-start: auto; }
+#by-hand button { color: var(--text-dim); min-height: var(--touch); white-space: nowrap; }
+#by-hand [aria-expanded=true] { color: var(--text); }
+
+/* The field stays in the bar; what it found is a strip under it. */
+#search, #search-form { display: contents; }
+#search-form label { clip-path: inset(50%); position: absolute; }
+#search-field { background: url("/assets/icons/search.svg") 12px center / 15px no-repeat var(--field); flex: 0 1 15rem; min-height: 2.5rem; min-width: 0; padding-inline-start: 38px; }
+#search-field:focus { color-scheme: light; background-color: var(--paper); background-image: none; padding-inline-start: 12px; color: var(--on-paper); outline-offset: 2px; }
+#search-field:focus::placeholder { color: #595959; }
+#search-field::-webkit-search-cancel-button { filter: grayscale(1); }
+#search > :not(#search-form) { flex: 1 0 100%; }
+#search-status { color: var(--text-dim); }
+#search-status:not(:empty) { padding-block: var(--space-1) var(--space-3); }
+#name-by-hand, #search-again { padding-bottom: var(--space-4); }
+#name-by-hand button, #search-again { text-align: start; text-decoration: underline; text-underline-offset: 4px; }
+
+#results { display: flex; gap: var(--space-3); margin-inline: calc(var(--gutter) * -1); max-width: 100vw; overflow-x: auto; overscroll-behavior-x: contain; padding: 4px var(--gutter) var(--space-5); scrollbar-width: none; }
+#results li { display: flex; flex: 0 0 7.5rem; flex-direction: column; min-width: 0; font-size: var(--size-small); line-height: 1.3; position: relative; }
+#results .cover { aspect-ratio: 3 / 4; height: auto; }
+#results h2 { display: -webkit-box; font: 650 var(--size-small)/1.3 var(--font-text); margin-top: var(--space-2); overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+#results p { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#results form { margin-top: auto; padding-top: var(--space-1); }
+#results button { font-weight: 650; }
+/* The whole game is the button. */
+#results button::after { content: ""; inset: 0; position: absolute; }
+#results button:focus-visible { outline: 0; }
+#results button:focus-visible::after { outline: 2px solid var(--text); outline-offset: 2px; }
+#results button[aria-disabled] { color: var(--text-dim); cursor: default; }
+#results li:has([aria-disabled]) img { opacity: 0.4; }
+
+/* The lists there are, and the order of the one below. */
+/* Goes to the right with the order, and the line starts at the left. */
+#sort { margin-inline-start: auto; }
+#lists { align-items: center; column-gap: var(--space-5); display: flex; flex-wrap: wrap; font-size: var(--size-small); justify-content: space-between; padding: 0 var(--gutter) var(--space-1); position: relative; z-index: var(--layer-lit); }
+#playlists { align-items: center; column-gap: var(--space-4); display: flex; flex-wrap: wrap; }
+#playlists ul { column-gap: var(--space-4); display: flex; flex-wrap: wrap; }
+#playlists button { color: var(--text-dim); max-width: 100%; min-height: 34px; overflow-wrap: anywhere; }
+#playlists [aria-pressed=true] { color: var(--lamp); }
+#playlists > form { align-items: center; display: flex; gap: var(--space-2); }
+#playlists div { align-items: center; display: flex; gap: var(--space-2); white-space: nowrap; }
+#playlists label { color: var(--text-dim); }
+#new-playlist { min-height: 28px; padding: 0 8px; width: 9rem; }
+
+#playlist-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--gutter) var(--space-4); position: relative; z-index: var(--layer-lit); }
+#playlist-head h2 { font: 700 var(--size-name)/0.95 var(--font-name); max-width: 100%; overflow-wrap: anywhere; }
+#playlist-head form { align-items: end; display: flex; gap: var(--space-3); }
+#playlist-head button { color: var(--text-dim); min-height: var(--touch); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+
+#copy-link button { color: var(--text-dim); min-height: 34px; }
+
+/* The order of the wall, right above it. */
+#sort fieldset { display: flex; flex-wrap: wrap; font-size: var(--size-small); gap: 0 var(--space-4); }
+#sort label { align-items: center; color: var(--text-dim); cursor: pointer; display: flex; min-height: 34px; position: relative; }
+#sort label:has(:checked) { color: var(--lamp); }
+#sort label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+#sort input { cursor: pointer; inset: 0; margin: 0; opacity: 0; position: absolute; }
+@media (hover: hover) { #sort label:not(:has(:checked)):hover, #copy-link button:hover { color: var(--text); } }
+@media (pointer: coarse) { #sort label, #playlists button, #new-playlist, #copy-link button { min-height: var(--touch); } }
+
+/* A game typed in by hand. */
+#add-game { align-items: end; display: grid; gap: var(--space-3); grid-template-columns: 2fr 1fr 1fr 2fr auto; padding: var(--space-2) var(--gutter) var(--space-5); position: relative; z-index: var(--layer-wall); }
+#add-game div { position: relative; }
+#add-game label { color: var(--text-dim); display: block; font-size: var(--size-small); padding-bottom: var(--space-1); }
+#add-game p { font-size: var(--size-small); inset: 100% 0 auto; padding-top: 2px; position: absolute; }
+
+/* Only for a narrow page. */
+#views-toggle { display: none; }
+
+@media (min-width: 48em) {
+  /* Not a popover here, but part of the bar. */
+  #views { background: none; border: 0; color: inherit; display: block; inset: auto; margin: 0; overflow: visible; padding: 0; position: static; width: auto; }
+}
+@media (min-width: 48em) and (max-width: 78em) {
+  #navigation { order: 1; flex: 1 0 100%; padding-bottom: var(--space-2); }
+  #search > :not(#search-form) { order: 2; }
+  h1 { line-height: 3.75rem; }
+}
+@media (max-width: 47.99em) {
+  #bar { column-gap: 12px; }
+  h1 { font-size: 1rem; line-height: 3.75rem; }
+  #search-field { background-position-x: 10px; flex: 1 1 0; min-height: var(--touch); order: 1; padding-inline: 32px 6px; }
+  #by-hand { margin: 0; order: 2; }
+  #search > :not(#search-form) { order: 3; }
+  /* One line that slides under the finger. */
+  /* The order and the link share a line. */
+  #lists { column-gap: 12px; }
+  #sort { margin: 0; }
+  #sort fieldset { column-gap: 12px; }
+  #playlists { flex-wrap: nowrap; margin-inline: calc(var(--gutter) * -1); overflow-x: auto; padding-inline: var(--gutter); scrollbar-width: none; width: 100vw; }
+  #playlists ul { flex-wrap: nowrap; }
+  #playlist-head h2 { flex: 1 0 100%; }
+  #playlists button { white-space: nowrap; }
+  #add-game { grid-template-columns: 1fr 1fr; row-gap: var(--space-4); }
+  #add-game div:is(:first-child, :nth-child(4)), #add-game button { grid-column: 1 / -1; }
+
+  /* The navigation is a line at the thumb: the filter on, and behind it all the others. */
+  #navigation { inset: auto 0 0; position: fixed; }
+  #views-toggle { align-items: baseline; background: linear-gradient(transparent, rgb(0 0 0 / 0.92) 45%); display: flex; gap: 6px; padding: 32px 18px max(18px, env(safe-area-inset-bottom)); width: 100%; }
+  #navigation #views-toggle { color: var(--lamp); font: 700 1.625rem/1.1 var(--font-name); }
+  #navigation [data-number] { font: 600 1rem/1 var(--font-text); }
+  #views-toggle::after { align-self: center; border: solid; border-width: 2px 0 0 2px; content: ""; height: 11px; margin: 6px 4px 0 auto; rotate: 45deg; width: 11px; }
+  #views { background: rgb(0 0 0 / 0.93); border: 0; color: inherit; height: 100dvh; inset: 0; margin: 0; max-height: none; max-width: none; padding: 0 18px max(24px, env(safe-area-inset-bottom)); width: 100%; }
+  #views:popover-open { align-items: end; display: flex; }
+  #views ul { flex-direction: column; }
+  #navigation #views button { color: var(--text); font: 700 1.875rem/1.1 var(--font-name); font-stretch: 90%; min-height: 48px; text-align: start; }
+  #navigation #views [aria-pressed=true] { color: var(--lamp); }
+}
