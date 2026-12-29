@@ -8,6 +8,9 @@ services:
     init: true
     # TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET, which only the server may know. Without them there is no search.
     env_file: [{ path: .env, required: false }]
+    # Only the tunnel below reaches this port, and without it there is none. There the server believes the address of the
+    # visitor that Cloudflare names.
+    environment: { TUNNEL_PORT: "${COMPOSE_PROFILES:+8081}" }
     # A request's own time limit does not cover the name lookup, which would otherwise take up to 20 seconds.
     dns_opt: ["timeout:1", "attempts:1"]
     # Never published on a public address: a tunnel is the only way in.
@@ -27,3 +30,27 @@ services:
       timeout: 3s
       start_period: 10s
       start_interval: 500ms
+
+  # The way in from the internet. It starts only with the profile, which needs the token of a Cloudflare Tunnel.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:2000 run
+    restart: unless-stopped
+    # TUNNEL_TOKEN, apart from the keys of the site: neither service needs those of the other.
+    env_file: [{ path: .env.tunnel, required: false }]
+    depends_on: { site: { condition: service_healthy } }
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: local
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 1s
