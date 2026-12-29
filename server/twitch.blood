@@ -16,14 +16,19 @@ priv struct Tokens {
     current: Option<str> = .None
     /// When to replace `current`, although it still works.
     renew_at: u64 = 0
-    /// Twitch is not asked before this. Without it, a token refused again and again would mean a
-    /// new token for every search, and only the 25 newest stay valid.
+    given_at: u64 = 0
+    /// Twitch is not asked before this.
     ask_after: u64 = 0
+    /// How long that was after `given_at`.
+    pause: u64 = 0
 }
 
 const SECOND: u64 = 1_000_000_000
 const AFTER_FAILURE: u64 = 10 * SECOND
-const AFTER_SUCCESS: u64 = 600 * SECOND
+/// Twitch gets a pause after each token too. Where IGDB refuses one after the other, every search would mean a new one, and
+/// only the 25 newest stay valid.
+const FIRST_PAUSE: u64 = 10 * SECOND
+const LONGEST_PAUSE: u64 = 600 * SECOND
 /// Tokens live about 60 days; the cap keeps a wild number from overflowing the clock.
 const LONGEST_LIFE: u64 = 10_000_000
 
@@ -80,9 +85,19 @@ priv fn renew(
     let life = std.num.min(reply.expires_in, LONGEST_LIFE) * SECOND
     let token = reply.access_token.clone()
     tokens.with_mutex { mut t =>
-        t = Tokens { current: .Some(token.clone()), renew_at: answered + life / 10 * 9, ask_after: answered + AFTER_SUCCESS }
+        let pause = t.next_pause(asked)
+        t = Tokens {
+            current: .Some(token.clone()), renew_at: answered + life / 10 * 9, given_at: answered, ask_after: answered + pause, pause,
+        }
     }
     reply.access_token
+}
+
+/// Twice the last one, unless the token before served for long. During the pause a refused one is not noticed, so its age
+/// says something only well after the longest pause.
+priv fn Tokens.next_pause(tokens: Tokens, now: u64) -> u64 {
+    if tokens.current is .None || now >= tokens.given_at + 2 * LONGEST_PAUSE { return FIRST_PAUSE }
+    std.num.min(tokens.pause * 2, LONGEST_PAUSE)
 }
 
 @derive(std.Json)

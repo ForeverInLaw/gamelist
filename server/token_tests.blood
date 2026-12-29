@@ -94,13 +94,38 @@ test "a refused token is replaced and the same search still succeeds" {
     }
 }
 
-test "tokens refused again and again do not make the server ask for more of them" {
+test "a token refused soon after it was given is replaced as well" {
+    provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
+        twitch_gives("t1", ["t1"])
+        assert status()? == 200
+        std.sys.Clock.Test.advance(std.time.seconds(15))
+        twitch_gives("t2", ["t2"])
+        assert status()? == 200
+    }
+}
+
+test "tokens refused again and again make the server ask for them more and more rarely" {
     provide { Offline, http.Client.Stub(.empty()), ByToken, Twitch.App(move "id", move "secret"), Site(move "/web", .Direct) } {
         twitch_gives("t1", [])
         for _ in 0..5 { assert status()? == 503 }
         assert twitch_calls() == 1
-        std.sys.Clock.Test.advance(std.time.seconds(601))
+        // For an hour somebody searches every ten seconds.
+        for _ in 0..360 {
+            std.sys.Clock.Test.advance(std.time.seconds(10))
+            assert status()? == 503
+        }
+        assert twitch_calls() > 5
+        assert twitch_calls() < 15
+
         twitch_gives("t2", ["t2"])
+        std.sys.Clock.Test.advance(std.time.seconds(601))
+        assert status()? == 200
+        // One that has worked for long is no sign of the same trouble.
+        std.sys.Clock.Test.advance(std.time.seconds(3_600))
+        twitch_gives("t3", ["t3"])
+        assert status()? == 200
+        std.sys.Clock.Test.advance(std.time.seconds(15))
+        twitch_gives("t4", ["t4"])
         assert status()? == 200
     }
 }
