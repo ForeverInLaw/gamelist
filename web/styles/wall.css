@@ -52,7 +52,7 @@ span.cover { color: var(--text); font: 750 1rem/0.92 var(--font-name); font-stre
   li:is(:hover, :focus-within) .tools > :is(.status, .move, .remove) { opacity: 1; }
   .tools button:hover { color: var(--text); }
 }
-@media (pointer: coarse) { .tools { height: var(--touch); } .tools > .status, .tools .remove { min-height: var(--touch); } .tools .move { height: var(--touch); width: 36px; } }
+@media (pointer: coarse) { .tools { height: var(--touch); } .tools > .status, .tools .remove { min-height: var(--touch); } .tools > .status { min-width: var(--touch); text-align: start; } }
 @media (hover: none) { .tools .remove { display: none; } }
 
 /* A manual order: a cover is taken by itself or by this handle. */
@@ -61,6 +61,8 @@ span.cover { color: var(--text); font: 750 1rem/0.92 var(--font-name); font-stre
 .tools .move { font-size: 0; height: 30px; margin-inline-start: auto; width: 24px; }
 .tools .move::before { background: radial-gradient(circle, currentColor 1.3px, transparent 1.8px) center / 6px 6px; content: ""; display: block; height: 18px; margin: auto; width: 12px; }
 .tools .move ~ .remove { margin-inline-start: 0; }
+/* The gap between two tiles is a part of it. */
+@media (pointer: coarse) { .tools .move { height: var(--touch); margin-inline-end: -4px; width: 40px; } }
 .sortable-ghost { opacity: 0.25; }
 .sortable-ghost .tools { visibility: hidden; }
 .sortable-drag { cursor: grabbing; }
