@@ -42,6 +42,9 @@ export function dragIn(list, onRelease) {
 
 /** Whether the halves of a tile that mean before and after are left and right, or top and bottom. */
 function direction(_event, target) {
+  // Between the tiles, for example while they make way. Sortable then asks whether the pointer is past the last one, and
+  // taken for a column, a list whose last line is short would be past already in the lines above it.
+  if (target === sortable.el) return "horizontal";
   const { left, right } = target.getBoundingClientRect();
   const besides = [target.previousElementSibling, target.nextElementSibling].some((tile) => {
     if (!tile || tile === Sortable.ghost) return false;
