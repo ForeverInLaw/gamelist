@@ -216,12 +216,25 @@ test "a playlist that was made anew under the same name takes in the old one" {
     assert !is_saving(load(mut app, file, .MergeBackup))
 }
 
+test "two playlists of one name in a backup stay two, and one here keeps its place among the others" {
+    let two = "{\"schema\":8,\"entries\":[],\"playlists\":{\"p1\":{\"created_at\":9000000000000,\"title\":{\"at\":1,\"text\":\"Solo\"}},\"p2\":{\"created_at\":9000000000000,\"title\":{\"at\":1,\"text\":\"Solo\"}}}}"
+    let has_one = opened(.None)
+    let _ = create(mut has_one, "p1", "Solo")
+    assert playlists(load(mut has_one, two, .MergeBackup)) == "Solo 0, Solo 0"
+
+    let has_other = opened(.None)
+    let _ = create(mut has_other, "p3", "Solo")
+    let _ = create(mut has_other, "p4", "Zelda")
+    assert playlists(load(mut has_other, two, .MergeBackup)) == "Solo 0, [Zelda 0]"
+}
+
 test "undo right after a load gives back exactly the list from before, in the other tab too" {
     for how in [Event.MergeBackup, Event.ReplaceWithBackup] {
         let source = full_list()?
         let _ = remove(mut source, "a3")
         let _ = rate_at(mut source, 5, "a1", "1")?
         let _ = rename(mut source, "p2", "Alone")
+        let _ = press_at(mut source, 5, "{\"type\":\"moveGame\",\"id\":\"a1\",\"to\":\"first\"}")?
         let file = backup_of(mut source)?
 
         let app = full_list()?
@@ -252,6 +265,10 @@ test "a replaced list stays replaced after another tab, which has not heard of i
     let _ = create(mut app, "p1", "Co-op")
     let _ = choose(mut app, "a1", "p1", true)?
     let _ = show_library(mut app)?
+    // Deleting it here has a history.
+    let _ = delete(mut app, "p1")
+    let _ = press_at(mut app, 2, "{\"type\":\"undoRemove\"}")?
+    let _ = show_library(mut app)?
     let other = opened(.Some(write_document(app.replica)))
     let source = opened(.Some(write_document(app.replica)))
     let _ = remove(mut source, "a1")
@@ -279,6 +296,12 @@ test "undo of a load keeps what was changed after it" {
     let _ = rate(mut app, "c2", "7")?
     let undone = send(mut app, .UndoRemove)
     assert shown(undone) == "b1 a2 a1 c2"
+
+    let _ = load(mut app, file, .MergeBackup)
+    let _ = rate(mut app, "a1", "7")?
+    let kept = send(mut app, .UndoRemove)
+    assert shown(kept) == "b1 a2 a1 c2"
+    assert tile_of(kept, "a1")?.contains("7/10")
 }
 
 fn refusal(mut app: App, text: str) -> str fails { std.NotFound } {
@@ -362,6 +385,9 @@ test "changes from the end of time can still be changed" {
     let loaded = saved_document(load(mut app, file, .ReplaceWithBackup))?
     let other = opened(.Some(loaded))
     let _ = rate(mut app, "c1", "7")?
+    // The other tab saves before it hears of that.
+    let kept = hears(mut app, saved_document(add(mut other, "b1", "Fez"))?)
+    assert tile_of(kept, "c1")?.contains("7/10")
     let _ = rename(mut app, "p1", "Alone")
     let reply = hears(mut other, saved_document(choose(mut app, "c1", "p1", false)?)?)
     assert tile_of(reply, "c1")?.contains("7/10")
