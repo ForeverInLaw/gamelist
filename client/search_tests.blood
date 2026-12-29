@@ -263,3 +263,21 @@ test "over the results the source is named at their end, and the footer below th
     assert footer.contains(link)
     assert !footer.contains("inert")
 }
+
+test "a game of the library that the open playlist lacks says so, and can be added to the playlist" {
+    let app = found("$DOOM,$DOOM_1993")
+    let _ = send(mut app, .AddFoundGame { id: "7351" })
+    let _ = create(mut app, "p1", "Co-op")
+    let _ = look_for(mut app, "doom", "q2")
+    let reply = answered(mut app, "[$DOOM,$DOOM_1993]", 200, "q2")
+    let owned = result_of(reply, 7351)?
+    assert owned.contains("<p>In library</p>")
+    assert owned.contains("aria-label=\"Add Doom (2016), already in your library\"")
+    assert !owned.contains("aria-disabled")
+    assert !owned.contains("data-known")
+    assert !result_of(reply, 673)?.contains("library")
+
+    let added = result_of(send(mut app, .AddFoundGame { id: "7351" }), 7351)?
+    assert added.contains("In playlist: Doom (2016)")
+    assert !added.contains("In library")
+}

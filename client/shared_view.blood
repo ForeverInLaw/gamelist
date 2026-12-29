@@ -83,17 +83,17 @@ priv fn shared_tile(shared: SharedGame, at: u64, library: Library, blocked: bool
     let .Known(game) = shared.found else { return html.Html.empty() }
     let opinion = status_name(shared.status)
     if shared.rating is .Some(rating) { opinion = "$opinion · ${rating_text(rating)}" }
-    let known = !blocked && library.knows(game)
+    let held = if !blocked && library.knows(game) { Held.Here { place: IN_LIBRARY } } else { Held.Nowhere }
     let action = html.Html.empty()
     if !blocked {
         action = html"""
-            <form data-event="addShared">${add_button(shared_button(at), "place", "$at", game, known, IN_LIBRARY)}</form>
+            <form data-event="addShared">${add_button(shared_button(at), "place", "$at", game, held)}</form>
             """
     }
     // The author of the link chose this address, and the site behind it would learn who opened the link.
     let shown = game.clone()
     if game.id is .None { shown.cover = .None }
-    poster(id, shown, opinion, action, known, failed_covers)
+    poster(id, shown, opinion, action, held, failed_covers)
 }
 
 /// Copies the link to the list on the page.

@@ -71,9 +71,13 @@ fn found_notice(count: u64) -> str {
 }
 
 /// The year tells games of the same name apart.
-fn add_label(game: Game, known: bool, known_name: str) -> str {
+fn add_label(game: Game, held: Held) -> str {
     let name = if game.year is .Some(year) { "${game.name} ($year)" } else { game.name.clone() }
-    if known { "$known_name: $name" } else { "$ADD $name" }
+    match held {
+        .Nowhere => "$ADD $name"
+        .Elsewhere => "$ADD $name, already in your library"
+        .Here { place } => "$place: $name"
+    }
 }
 
 // The manual form

@@ -53,10 +53,9 @@ priv fn kept_here() -> html.Html {
 
 priv fn toolbar(app: App) -> html.Html {
     let list = app.list()
-    let known = if app.playlist is .None { IN_LIBRARY } else { IN_PLAYLIST }
     html"""
         ${navigation(list, app.filter)}
-        ${search_section(app.search, list, list_name(app.open_listed()), known, app.failed_covers)}
+        ${search_section(app.search, app.library, list, app.open_listed(), app.failed_covers)}
         """
 }
 

@@ -6,8 +6,8 @@ const SEARCH_FIELD: str = "search-field"
 /// As many as fit on a screen, more or less.
 priv const BLANKS: u64 = 12
 
-/// `list_name` and `known_name` are about `library`: what it is called, and what to say about a game that it has.
-pub fn search_section(search: Search, library: Library, list_name: str, known_name: str, failed_covers: Vec<str>) -> html.Html {
+/// `list` is what the found games are added to: the open `playlist`, or else the whole `library`.
+pub fn search_section(search: Search, library: Library, list: Library, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
     let open = search.is_open()
     let panel = html.Attrs.new()
     if open { panel = panel.flag("data-open").set("data-escape", "closeSearch") }
@@ -21,9 +21,9 @@ pub fn search_section(search: Search, library: Library, list_name: str, known_na
                 <div id="found-head">
                     ${if open { results_heading() } else { html.Html.empty() }}
                     <p id="search-status" aria-live="polite">${search.summary()}</p>
-                    ${if open { leave_controls(library, list_name) } else { html.Html.empty() }}
+                    ${if open { leave_controls(list, list_name(playlist)) } else { html.Html.empty() }}
                 </div>
-                ${results(search, library, known_name, failed_covers)}
+                ${results(search, library, list, playlist, failed_covers)}
                 ${if open { credit() } else { html.Html.empty() }}
             </div>
         </search>
@@ -38,9 +38,9 @@ priv fn results_heading() -> html.Html {
 }
 
 /// Where the added games go, and the way back there.
-priv fn leave_controls(library: Library, list_name: str) -> html.Html {
+priv fn leave_controls(list: Library, name: str) -> html.Html {
     html"""
-        <p id="search-target" data-target><span data-number id="count-target">${library.entries.len()}</span> ${in_list(list_name)}</p>
+        <p id="search-target" data-target><span data-number id="count-target">${list.entries.len()}</span> ${in_list(name)}</p>
         <form data-event="closeSearch"><button>$CLOSE</button></form>
         """
 }
@@ -58,10 +58,10 @@ priv fn Outcome.text(outcome: Outcome) -> str {
 }
 
 /// The last games stay until others are found.
-priv fn results(search: Search, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
+priv fn results(search: Search, library: Library, list: Library, playlist: Option<Listed>, failed_covers: Vec<str>) -> html.Html {
     if search.outcome is .Found { games } {
         if !games.is_empty() {
-            let items = [result(game, library, known_name, failed_covers) for game in games]
+            let items = [result(game, held(game, library, list, playlist), failed_covers) for game in games]
             return html"""
                 <ul id="results" class="posters" data-wall aria-label="$RESULTS">$items</ul>
                 <div id="not-found"><p>$NOT_FOUND</p>${name_by_hand_form(html.Attrs.new())}</div>
@@ -93,11 +93,15 @@ priv fn name_by_hand_form(button: html.Attrs) -> html.Html {
         """
 }
 
-priv fn result(game: Game, library: Library, known_name: str, failed_covers: Vec<str>) -> html.Html {
+priv fn held(game: Game, library: Library, list: Library, playlist: Option<Listed>) -> Held {
+    if list.knows(game) { return Held.Here { place: if playlist is .None { IN_LIBRARY } else { IN_PLAYLIST } } }
+    if library.knows(game) { Held.Elsewhere } else { Held.Nowhere }
+}
+
+priv fn result(game: Game, held: Held, failed_covers: Vec<str>) -> html.Html {
     let .Some(id) = game.id else { return html.Html.empty() }
-    let known = library.get(catalog_entry(id)) is .Some(_)
     let action = html"""
-        <form data-event="addFoundGame">${add_button("add-$id", "id", "$id", game, known, known_name)}</form>
+        <form data-event="addFoundGame">${add_button("add-$id", "id", "$id", game, held)}</form>
         """
-    poster("found-$id", game, "", action, known, failed_covers)
+    poster("found-$id", game, if held == .Elsewhere { IN_LIBRARY } else { "" }, action, held, failed_covers)
 }
