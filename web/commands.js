@@ -5,6 +5,13 @@ import { saveDocument } from "./storage.js";
 const commands = {
   save: ({ document }) => ({ type: saveDocument(document) ? "saved" : "saveFailed" }),
   download: ({ name, text }) => download(name, new Blob([text], { type: "application/json" })),
+  readBackup: ({ id }, report) => {
+    const field = document.getElementById(id);
+    const [file] = field.files;
+    file.text().catch(() => null).then((text) => report({ type: "backupRead", name: file.name, text }));
+    // Otherwise the same file could not be chosen again.
+    field.value = "";
+  },
   search: ({ request, text }, report) => {
     askCatalog(text).then((answer) => report({ type: "searchAnswered", request, ...answer }));
   },

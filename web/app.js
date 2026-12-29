@@ -160,6 +160,12 @@ root.addEventListener("change", sendUnsent);
 addEventListener("pagehide", sendUnsent);
 document.addEventListener("visibilitychange", () => document.hidden && sendUnsent());
 
+// A file field marked `data-event="name"` sends that event once a file is chosen. The client then asks for the file.
+root.addEventListener("change", ({ target }) => {
+  const file = target.type === "file" && target.files[0];
+  if (file) guard(() => dispatch({ type: target.dataset.event, size: file.size }));
+});
+
 // A dialog marked `data-event="name"` sends that event once it is closed. `close` does not bubble, and it
 // comes a little later: by then the dialog may be open again.
 root.addEventListener("close", ({ target }) => {

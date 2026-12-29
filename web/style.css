@@ -20,6 +20,7 @@ span.cover { padding: 0.5rem; }
 #note { box-sizing: border-box; display: block; font: inherit; width: 100%; }
 #playlists ul { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; }
 #playlists button, #playlist-head h2 { max-width: 100%; overflow-wrap: anywhere; }
+#backup { overflow-wrap: anywhere; }
 #sort fieldset { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 /* A long press takes hold of a game instead of selecting its name or opening a menu for its cover. */
 [data-drop] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
