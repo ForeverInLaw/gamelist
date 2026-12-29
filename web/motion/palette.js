@@ -1,4 +1,4 @@
-// The colours that a cover throws, read from its image.
+// The colours of a picture for the text around it.
 const WIDTH = 24;
 const HEIGHT = 32;
 const HUES = 24;
@@ -44,16 +44,8 @@ function tone(lightness, chroma, hue) {
   }
 }
 
-/** A dim yellow looks olive. Lamplight goes to amber instead. The beams in shaders.js do the same. */
-function warm(cells, at) {
-  const [r, g, b] = cells.subarray(at, at + 3);
-  cells[at + 1] = g * (1 - 0.42 * Math.max(0, Math.min(r, g) - b) / (Math.max(r, g) + 1e-4));
-}
-
-/** `cells` are 2 by 3 linear colours, `lamp` and `ink` are for text, `slit` is where the beams start, from 0 to 1. */
+/** `lamp` and `ink` are for text, `slit` is where the streaks of the projection start, from 0 to 1. */
 function measure(pixels) {
-  const cells = new Float32Array(18);
-  const weights = new Float32Array(6);
   const hues = Array.from({ length: HUES }, () => [0, 0, 0]);
   const columns = Array.from({ length: WIDTH }, () => [0, 0, 0]);
   let chromaSum = 0;
@@ -63,13 +55,6 @@ function measure(pixels) {
       const [r, g, b] = [toLinear[pixels[at]], toLinear[pixels[at + 1]], toLinear[pixels[at + 2]]];
       const [lightness, a, bb] = toOklab(r, g, b);
       const chroma = Math.hypot(a, bb);
-      // Vivid and bright pixels speak louder, otherwise every cover averages to mud.
-      const weight = 0.02 + chroma * chroma * 14 + lightness * lightness * 0.25;
-      const cell = Math.min(2, Math.floor((y * 3) / HEIGHT)) * 2 + Math.floor((x * 2) / WIDTH);
-      cells[cell * 3] += r * weight;
-      cells[cell * 3 + 1] += g * weight;
-      cells[cell * 3 + 2] += b * weight;
-      weights[cell] += weight;
       const hue = hues[Math.floor((Math.atan2(bb, a) / Math.PI + 1) * (HUES / 2)) % HUES];
       const share = chroma * chroma * lightness;
       hue[0] += a * share;
@@ -83,15 +68,6 @@ function measure(pixels) {
     }
   }
 
-  for (let i = 0; i < 18; i++) cells[i] /= weights[Math.floor(i / 3)];
-  // Dim covers still light the room, and purer than their average, or neighbours mix to grey.
-  const lift = (0.75 / (Math.max(...cells) + 0.08)) ** 0.8;
-  for (let at = 0; at < 18; at += 3) {
-    const bright = luminance(cells[at], cells[at + 1], cells[at + 2]);
-    for (let i = at; i < at + 3; i++) cells[i] = Math.max(0, bright + (cells[i] - bright) * 1.6) * lift;
-    warm(cells, at);
-  }
-
   // Two neighbouring bins count together, or a colour on their border would lose to a lesser one.
   const strongest = hues.reduce((best, bin, i) => {
     const pair = bin.map((value, j) => value + hues[(i + 1) % HUES][j]);
@@ -101,62 +77,23 @@ function measure(pixels) {
   const isGrey = strongest[2] === 0 || chromaSum / (WIDTH * HEIGHT) < 0.012;
   const chroma = isGrey ? 0 : Math.hypot(strongest[0], strongest[1]) / strongest[2];
 
-  // The beams start where the cover has most to throw: colour, and bands of light and dark.
+  // The streaks start where the picture has most to throw: colour, and bands of light and dark.
   const interest = columns.map(([c, y, yy]) => (3 * c) / HEIGHT + Math.sqrt(Math.max(0, yy / HEIGHT - (y / HEIGHT) ** 2)));
   const inner = interest.slice(3, WIDTH - 3);
   return {
-    cells,
     lamp: tone(0.86, Math.min(0.17, chroma * 1.15), hue),
     ink: tone(0.93, Math.min(0.075, chroma * 0.5), hue),
     slit: (inner.indexOf(Math.max(...inner)) + 3.5) / WIDTH,
   };
 }
 
-/** White light, for a cover that has no image or does not let the page read it. */
-export const NEUTRAL = { cells: new Float32Array(18).fill(0.3), lamp: tone(0.94, 0, 0), ink: tone(0.98, 0, 0), slit: 0.5, picture: null };
+/** White light, for a game without a readable image. */
+export const NEUTRAL = { lamp: tone(0.94, 0, 0), ink: tone(0.98, 0, 0), slit: 0.5 };
 
 const context = Object.assign(document.createElement("canvas"), { width: WIDTH, height: HEIGHT }).getContext("2d", { willReadFrequently: true });
 
-/** Throws when the image came without leave to read it. */
-async function read(image) {
-  const small = await createImageBitmap(image, { resizeWidth: WIDTH, resizeHeight: HEIGHT, resizeQuality: "medium" });
-  context.clearRect(0, 0, WIDTH, HEIGHT);
-  context.drawImage(small, 0, 0);
-  small.close();
-  return { ...measure(context.getImageData(0, 0, WIDTH, HEIGHT).data), picture: image };
-}
-
-// Sites that let nobody read their images. Asking each of them once is enough.
-const closed = new Set();
-
-/**
- * The image on the page was asked for in the way that always shows it. Reading it takes a second request,
- * with leave, and the site may refuse that one.
- */
-async function readForeign(url) {
-  const { origin } = new URL(url);
-  if (closed.has(origin)) return NEUTRAL;
-  const image = Object.assign(new Image(), { crossOrigin: "anonymous", src: url });
-  try {
-    await image.decode();
-    return await read(image);
-  } catch {
-    closed.add(origin);
-    return NEUTRAL;
-  }
-}
-
-const known = new Map();
-
-/** The palette of a loaded image, if it has been read already. */
-export const paletteNow = (image) => known.get(image?.getAttribute("src")) ?? NEUTRAL;
-
-/** Resolves to the palette of a loaded image; never fails. */
-export async function paletteOf(image) {
-  const key = image.getAttribute("src");
-  if (!known.has(key)) {
-    const palette = await (image.crossOrigin ? read(image).catch(() => NEUTRAL) : readForeign(image.currentSrc));
-    known.set(key, palette);
-  }
-  return known.get(key);
+/** The palette of a bitmap. */
+export function paletteOf(bitmap) {
+  context.drawImage(bitmap, 0, 0, WIDTH, HEIGHT);
+  return measure(context.getImageData(0, 0, WIDTH, HEIGHT).data);
 }

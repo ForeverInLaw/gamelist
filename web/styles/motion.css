@@ -1,25 +1,18 @@
 /* Transitions, and the parts that web/motion/ adds to the page. */
 .motion-layer { height: 100%; inset: 0; pointer-events: none; position: fixed; width: 100vw; }
-#motion-room { z-index: var(--layer-room); }
-#motion-shade { mix-blend-mode: multiply; visibility: hidden; z-index: var(--layer-shade); }
-#motion-beam { visibility: hidden; z-index: var(--layer-beam); }
+#motion-stage { background: var(--wall); z-index: var(--layer-stage); }
+#motion-stage > * { height: 100%; inset: 0; object-fit: cover; object-position: 50% 30%; position: absolute; width: 100%; }
+#motion-stage > img { filter: brightness(calc(1 - 0.8 * var(--veil, 0))); }
+/* Text lies on the lower part of the picture and on its top. */
+#motion-stage::after { background: linear-gradient(to top, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.5) 34%, transparent 66%), linear-gradient(rgb(0 0 0 / 0.84), rgb(0 0 0 / 0.66) 4rem, transparent 11rem), linear-gradient(to right, rgb(0 0 0 / 0.5), transparent 55%); content: ""; inset: 0; position: absolute; }
 #motion-ghosts { overflow: hidden; z-index: var(--layer-ghost); }
 #motion-ghosts > img, #motion-ghosts > .cover { position: absolute; }
 #motion-ghosts > .card { height: 100%; }
 
-[data-motion-lit] { z-index: var(--layer-lit); }
 #library [data-motion-flying] { z-index: var(--layer-flight); }
 #library [data-motion-flying] button { outline-color: transparent; }
-#library [data-motion-flying] .caption { visibility: hidden; }
 /* The cover is in the card; its button stays, to keep the focus. */
 #library [data-motion-away] [data-cover] { opacity: 0; }
-/* The light falls on the covers, not on what is written between them. What stays to be read is above the shade, which
-   would leave it too dark for that, and has a shade of its own. */
-#library[data-motion-shade] .tools { z-index: var(--layer-lit); }
-@media (hover: hover) { #library[data-motion-shade] li:not([data-motion-lit]) .rating { opacity: 0; } }
-#library[data-motion-shade] li:not([data-motion-lit]) [data-cover]:has(span.cover) { z-index: var(--layer-lit); }
-#library[data-motion-shade] li:not([data-motion-lit]) span.cover { background: var(--slab-shaded); color: var(--text-shaded); }
-
 #library img, .posters .cover { transition: opacity var(--duration-fast) ease, filter var(--duration-fast) ease; }
 #library [data-cover] button { transition: scale var(--duration-press) var(--ease-out); }
 #library [data-cover] button:active { scale: 0.975; }

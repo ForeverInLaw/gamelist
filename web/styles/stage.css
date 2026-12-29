@@ -1,0 +1,57 @@
+/* Below the stage the picture gives way to what is written under the covers. */
+main { position: relative; }
+main::before { background: linear-gradient(transparent 58svh, rgb(0 0 0 / 0.78) 100svh); content: ""; inset: 0; pointer-events: none; position: absolute; }
+
+/* The stage: one game over the wall, in front of its picture. The first line of covers shows below it. */
+#stage { display: flex; flex-direction: column; gap: var(--space-4); justify-content: flex-end; min-height: calc(100svh - var(--bar) - min(20rem, 38svh)); padding: var(--space-6) var(--gutter) var(--space-5); position: relative; z-index: var(--layer-wall); }
+#stage-name, .motion-name { --title: min(27svh, 24rem); color: var(--ink); font: 750 clamp(3rem, 9vw, 9rem)/0.86 var(--font-name); max-height: var(--title); max-width: min(100%, max(46rem, 50vw)); overflow-wrap: anywhere; text-wrap: balance; width: 100%; }
+.opening #stage-name { --title: min(40svh, 24rem); }
+/* Its lines are set by web/motion/title.js. */
+[data-title]:has([data-motion-line]), .motion-name { contain: layout size; }
+[data-motion-line] { display: block; white-space: nowrap; }
+
+#stage-facts, #motion-preview > p:last-child { align-items: baseline; display: flex; flex-wrap: wrap; font-size: 1.0625rem; font-weight: 550; gap: 0 var(--space-4); min-height: 1.5rem; padding-top: var(--space-2); text-shadow: var(--shadow-text); }
+#stage-facts > p:first-child:not(:only-child) { color: var(--lamp); }
+#stage-facts p span, #motion-preview p span { margin-inline-end: var(--space-3); }
+
+#stage-actions { align-items: center; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-2); }
+#stage-actions :is(button, .file) { align-items: center; border-radius: var(--radius); display: flex; font-weight: 650; min-height: 48px; padding: 0 var(--space-4); }
+#stage-actions :is(button:not(.main-button), .file) { background: var(--veil-field); box-shadow: inset 0 0 0 1px var(--veil-edge); }
+#pick-game::before { background: url("/assets/icons/pick.svg") center / contain no-repeat; content: ""; height: 18px; margin-inline-end: 10px; width: 18px; }
+@media (hover: hover) {
+  #stage-actions :is(button:not(.main-button), .file):hover { background: var(--veil-field-hover); }
+  .main-button:hover { background: var(--lamp); }
+}
+
+/* A game that is only pointed at takes the place of the one on the stage. */
+#stage > * { transition: opacity var(--duration-quick) ease; }
+#stage[data-motion-away] > * { opacity: 0; }
+#motion-preview { opacity: 0; pointer-events: none; position: absolute; transition: opacity var(--duration-quick) ease; z-index: var(--layer-wall); }
+#motion-preview[data-shown] { opacity: 1; }
+#motion-preview .motion-name { margin: 0; }
+#motion-preview > p:last-child { margin: var(--space-4) 0 0; }
+
+/* While there is nothing to filter or sort, the choice of lists stands in the bar in place of the navigation. */
+main:has(.opening) #navigation { display: none; }
+main:has(.opening) #list-head { left: calc(var(--gutter) + 9rem); min-height: 0; padding: 0; position: absolute; top: calc((var(--bar) - var(--touch)) / 2); z-index: calc(var(--layer-bar) + 1); }
+main:has(.opening) #lists-toggle { font: 600 1rem/1 var(--font-text); }
+main:has(dialog[open]) ~ #motion-preview { display: none; }
+
+/* A few games to begin with. */
+#starters { padding: var(--space-3) var(--gutter) var(--space-6); position: relative; z-index: var(--layer-wall); }
+#starters h2 { font: 700 var(--size-name)/1.1 var(--font-name); padding-bottom: var(--space-4); }
+#starters .posters { grid-template-columns: repeat(auto-fill, minmax(min(9rem, 28vw), 1fr)); }
+
+@media (max-width: 47.99em) {
+  #stage { min-height: 74svh; gap: var(--space-3); padding-bottom: var(--space-4); }
+  #stage-name { --title: 26svh; }
+  .opening #stage-name { --title: 36svh; }
+  /* There the search takes up all of the bar. */
+  main:has(.opening) #list-head { left: 0; padding: 0 var(--gutter); position: relative; top: 0; z-index: var(--layer-lit); }
+  #stage-facts { font-size: 0.9375rem; }
+  #stage-actions { flex-wrap: nowrap; }
+  /* The last one only shows its mark. */
+  #pick-game { font-size: 0; }
+  #pick-game::before { margin: 0; }
+}
+@media (max-width: 22.99em) { #stage-actions :is(button:not(#pick-game), .file) { font-size: 0.9375rem; padding: 0 12px; white-space: nowrap; } }

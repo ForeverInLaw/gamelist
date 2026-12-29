@@ -35,7 +35,9 @@ test "every answer carries the content security policy" {
             assert policy.contains("font-src 'self'")
             // Covers may come from anywhere on the web, and nothing else may.
             assert policy.contains("img-src http: https:;")
-            assert policy.count("https:") == 1
+            // The pictures of the catalog are also read by the page itself.
+            assert policy.contains("connect-src 'self' https://images.igdb.com;")
+            assert policy.count("https:") == 2
         }
     }
 }
