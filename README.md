@@ -30,7 +30,7 @@ By default all visitors count as one, because on the published port anyone can w
 The site has a second port, 8081, and only there the server believes the `CF-Connecting-IP` header. An IPv6 network (/64) counts as one visitor.
 
 1. Put `TUNNEL_TOKEN=...` into `.env.tunnel` next to `compose.yaml`, readable only by its owner.
-2. In Cloudflare, point the public hostname of the tunnel at `http://site:8081`, not at 8080. Leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off.
+2. In Cloudflare, point the public hostname of the tunnel at `http://site:8081`, not at 8080. Leave the managed transform "Remove visitor IP headers" and Pseudo IPv4 off. Turn on "Always Use HTTPS": over plain HTTP browsers withhold a function that the page needs.
 3. `docker compose --profile tunnel up --detach --build --wait` starts the site and the tunnel. `scripts/remote.sh deploy` does the same once the file is there.
 
 Never add 8081 to `ports`, and let no other container join the project's network: whoever reaches this port can pretend to be any visitor.
