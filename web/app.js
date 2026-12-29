@@ -3,9 +3,11 @@ import { Idiomorph } from "./vendor/idiomorph-0.8.0/idiomorph.esm.js";
 import { loadModule, startClient } from "./client.js";
 import { runCommand } from "./commands.js";
 import { dragIn, isHeld } from "./drag.js";
+import { Motion } from "./motion/motion.js";
 import { onDocumentChange, readDocument, takeChange } from "./storage.js";
 
 const root = document.getElementById("app");
+const motion = new Motion(root);
 
 let module;
 let send;
@@ -17,6 +19,12 @@ let timer;
 let kept;
 // The page as it should be by now, if a tile being dragged keeps it from changing.
 let waiting;
+// The page as it was last put there, or nothing after a drag has moved a tile of it.
+let shown;
+// The frame that adds the rest of a long list.
+let late;
+// More tiles than fit on a screen.
+const FIRST_SCREEN = 60;
 
 const message = (event) => ({ event, context: { newId: crypto.randomUUID(), now: Date.now() } });
 
@@ -27,18 +35,41 @@ function open(afterCrash) {
 }
 
 function apply({ html, commands }) {
-  if (isHeld()) waiting = html;
-  else render(html);
-  commands.map((command) => runCommand(command, report)).filter(Boolean).forEach(deliver);
+  const carryOut = () => commands.map((command) => runCommand(command, report)).filter(Boolean);
+  let answers;
+  if (isHeld()) {
+    waiting = html;
+    answers = carryOut();
+  } else {
+    // Only another view of the library asks for the top.
+    const isNewView = commands.some(({ type }) => type === "scrollToTop");
+    motion.follow(() => {
+      render(html, isNewView);
+      answers = carryOut();
+    });
+  }
+  answers.forEach(deliver);
 }
 
-function render(html) {
+function render(html, isNewView = false) {
   waiting = undefined;
+  // The answer to a save rarely changes anything, and comparing the text of the page is much cheaper than its elements.
+  if (html === shown) return;
+  // Fields that are being filled in do not get all of it.
+  shown = kept ? undefined : html;
+  cancelAnimationFrame(late);
+  // In a document of its own: what enters this one starts to load its images, even if it never gets to the page.
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const next = page.importNode(root);
+  next.append(...page.body.childNodes);
+  page.body.append(next);
+  if (isNewView) showLater([...next.querySelectorAll("#library > li")].slice(FIRST_SCREEN));
   // Elements keep their identity by `id`.
-  Idiomorph.morph(root, html, {
-    morphStyle: "innerHTML",
+  Idiomorph.morph(root, next, {
+    morphStyle: "outerHTML",
     callbacks: {
       beforeAttributeUpdated: (name, element, change) => {
+        if (motion.owns(name)) return false;
         if (kept && element.form === kept) return false;
         // A field without a `value` in the HTML belongs to the visitor, so an update leaves its text alone.
         // Whether a dialog is `open` is the browser's business.
@@ -54,6 +85,19 @@ function render(html) {
     },
   });
   dragIn(root.querySelector("[data-drop]"), release);
+}
+
+/** Adds the tiles far down a long list once the first screen of it is there: the press gets its answer sooner. */
+function showLater(tiles) {
+  if (tiles.length === 0) return;
+  for (const tile of tiles) tile.remove();
+  // A frame is painted between the two.
+  late = requestAnimationFrame(() => {
+    late = requestAnimationFrame(() => {
+      document.getElementById("library").append(...tiles);
+      motion.watch(tiles);
+    });
+  });
 }
 
 /**
@@ -75,9 +119,10 @@ function exchangeTiles(list, next) {
 
 /** A tile was let go; `drop` is the event if it is in another place now. */
 function release(drop) {
+  shown = undefined;
   guard(() => {
     if (drop) dispatch(drop);
-    else if (waiting !== undefined) keeping(unsent, () => render(waiting));
+    else if (waiting !== undefined) keeping(unsent, () => motion.follow(() => render(waiting)));
   });
 }
 

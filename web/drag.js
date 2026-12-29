@@ -1,5 +1,6 @@
 // Dragging the tiles of a list marked `data-drop="eventName"`. The event tells which tile was let go, and
 // before or after which other one; where that puts it is up to the client. A tile names itself in `data-id`.
+import { EASE_OUT, isCalm } from "./motion/calm.js";
 import Sortable from "./vendor/sortablejs-1.15.7/sortable.esm.js";
 
 let sortable;
@@ -19,6 +20,8 @@ export function dragIn(list, onRelease) {
     // The browser's own dragging does not work by touch, nor on buttons in Firefox.
     forceFallback: true,
     fallbackTolerance: 5,
+    animation: isCalm() ? 0 : 220,
+    easing: EASE_OUT,
     // A finger that moves at once scrolls the page.
     delay: 200,
     delayOnTouchOnly: true,
