@@ -12,7 +12,7 @@ pub fn playlist_menu(library: Library, open: Option<str>, error: Option<str>) ->
     html"""
         <nav id="lists" class="menu" popover aria-label="$PLAYLISTS">
             <ul>
-                <li><form data-event="showLibrary"><button id="show-library" $button>$LIBRARY <span data-number id="count-library">${library.entries.len()}</span></button></form></li>
+                <li><form data-event="showLibrary"><button id="show-library" $button>$LIBRARY ${number("count-library", library.entries.len())}</button></form></li>
                 $items
             </ul>
             ${new_playlist_form(NEW_PLAYLIST, html.Html.empty(), error)}
@@ -25,7 +25,7 @@ priv fn playlist_item(library: Library, playlist: Listed, current: bool) -> html
     html"""
         <li>
             <form data-event="openPlaylist">
-                <button id="open-playlist-${playlist.id}" $button>${playlist.name} <span data-number id="count-${playlist.id}">${library.count_in_playlist(playlist.id)}</span></button>
+                <button id="open-playlist-${playlist.id}" $button>${playlist.name} ${number("count-${playlist.id}", library.count_in_playlist(playlist.id))}</button>
             </form>
         </li>
         """

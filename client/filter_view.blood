@@ -24,12 +24,6 @@ priv fn filter_name(filter: Filter) -> str {
     }
 }
 
-priv fn number(id: str, value: u64) -> html.Html {
-    html"""
-        <span data-number id="$id">$value</span>
-        """
-}
-
 priv fn filter_item(library: Library, filter: Filter, current: bool) -> html.Html {
     let event = if filter == .All { "showAll" } else { "showStatus" }
     let button = html.Attrs.new().aria("pressed", "$current")

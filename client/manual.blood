@@ -1,6 +1,12 @@
 /// A game typed in by hand.
 namespace client
 
+// In UTF-16 units, because that is how `maxlength` counts.
+const TITLE_LIMIT: u64 = 200
+const PLATFORM_LIMIT: u64 = 100
+
+fn is_year(year: u64) -> bool { year >= 1000 && year <= 9999 }
+
 /// The fields as they were typed.
 @derive(Eq, Show)
 pub struct ManualForm {
@@ -26,7 +32,7 @@ pub fn ManualForm.read(form: ManualForm) -> std.Result<Game, ManualErrors> {
     let year: Option<u32> = .None
     if !form.year.trim().is_empty() {
         let typed = std.num.parse_u64(form.year.trim()) ?? 0
-        if typed >= 1000 && typed <= 9999 { year = .Some(typed.to_u32()) } else { errors.year = .Some(YEAR_ERROR) }
+        if is_year(typed) { year = .Some(typed.to_u32()) } else { errors.year = .Some(YEAR_ERROR) }
     }
 
     let cover: Option<str> = .None

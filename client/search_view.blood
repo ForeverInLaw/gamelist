@@ -40,7 +40,7 @@ priv fn results_heading() -> html.Html {
 /// Where the added games go, and the way back there.
 priv fn leave_controls(list: Library, name: str) -> html.Html {
     html"""
-        <p id="search-target" data-target><span data-number id="count-target">${list.entries.len()}</span> ${in_list(name)}</p>
+        <p id="search-target" data-target>${number("count-target", list.entries.len())} ${in_list(name)}</p>
         <form data-event="closeSearch"><button>$CLOSE</button></form>
         """
 }

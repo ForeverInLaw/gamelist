@@ -67,7 +67,7 @@ test "an empty list has no link" {
 
 /// A visit to a playlist too long for a link: 900 games of the catalog and one typed in by hand, with a note and a cover.
 /// There is a game outside of it too, and another playlist.
-fn long_playlist() -> App fails { std.json.Bad } {
+fn long_playlist() -> App {
     let app = opened(.Some(saved_games(900)))
     let _ = add(mut app, "a1", "Outside")
     let _ = create(mut app, "p2", "Secret")
@@ -86,7 +86,7 @@ test "a list that is too long for a link is offered as a file, which has that li
     let app = opened(.Some(saved_games(300)))
     assert copied(copy_link(mut app))?.len() <= 1_900
 
-    let long = long_playlist()?
+    let long = long_playlist()
     let reply = copy_link(mut long)
     assert reply.commands == []
     assert reply.html.contains("too long for a link")
@@ -108,7 +108,7 @@ fn goes_there(mut app: App, reply: Reply) -> Reply fails { std.NotFound } {
 }
 
 test "the file of a list opens like a link, and leaves the visitor's own games as they are" {
-    let long = long_playlist()?
+    let long = long_playlist()
     let _ = copy_link(mut long)
     let file = downloaded(mut long, .DownloadShared)?
 

@@ -72,6 +72,13 @@ fn alert(text: str) -> html.Html {
         """
 }
 
+/// A number that counts when it changes; `id` is what it is recognised by.
+fn number(id: str, value: u64) -> html.Html {
+    html"""
+        <span data-number id="$id">$value</span>
+        """
+}
+
 /// A shared list, with what concerns the visitor's own on top.
 priv fn guest_page(app: App, shared: Shared) -> html.Html {
     html"""

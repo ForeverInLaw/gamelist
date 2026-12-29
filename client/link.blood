@@ -21,8 +21,6 @@ const LONGEST_DATA: u64 = 90_000
 
 /// The greatest id the server takes.
 const LAST_CATALOG_ID: u64 = 2_147_483_647
-const TITLE_LIMIT: u64 = 200
-const PLATFORM_LIMIT: u64 = 100
 const MOST_PLATFORMS: u64 = 20
 
 @derive(std.Json, Eq, Show)
@@ -182,11 +180,10 @@ priv fn pack(game: Game) -> PackedGame {
 priv fn unpack_game(packed: PackedGame) -> Game fails { BadLink } {
     let name = clip(packed.n.trim(), TITLE_LIMIT)
     if name.is_empty() { fail .Damaged }
-    let year = packed.y
-    if (year ?? 1000) < 1000 || (year ?? 1000) > 9999 { fail .Damaged }
+    if packed.y is .Some(year) && !is_year(year.to_u64()) { fail .Damaged }
     let platforms = [clip(platform, PLATFORM_LIMIT) for platform in packed.p]
     platforms.truncate(MOST_PLATFORMS)
-    Game { name, year, platforms, cover: if packed.c is .Some(link) { web_url(link) } else { .None } }
+    Game { name, year: packed.y, platforms, cover: if packed.c is .Some(link) { web_url(link) } else { .None } }
 }
 
 priv fn status_letter(status: Status) -> str {

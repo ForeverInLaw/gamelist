@@ -40,9 +40,7 @@ pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_cover
 pub fn own_library(shared: Shared, library: Library, blocked: bool) -> html.Html {
     if shared is .Unreadable(_) { return html.Html.empty() }
     if blocked { return way_home(html.Html.empty()) }
-    way_home(html"""
-        <span data-number id="count-own">${library.entries.len()}</span>
-        """)
+    way_home(number("count-own", library.entries.len()))
 }
 
 /// A link, because the visitor's own list is another address: going back leads here again.

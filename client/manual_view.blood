@@ -17,10 +17,10 @@ pub fn manual_toggle(open: bool) -> html.Html {
 
 /// `novalidate`: the messages come from `ManualForm.read`, not from the browser.
 pub fn manual_form(errors: ManualErrors) -> html.Html {
-    let name = html.Attrs.new().set("name", "name").set("maxlength", "200").flag("required")
+    let name = html.Attrs.new().set("name", "name").set("maxlength", "$TITLE_LIMIT").flag("required")
     let year = html.Attrs.new().set("name", "year").set("inputmode", "numeric")
-    let platform = html.Attrs.new().set("name", "platform").set("maxlength", "100")
-    let cover = html.Attrs.new().set("name", "cover").set("inputmode", "url").set("maxlength", "2000")
+    let platform = html.Attrs.new().set("name", "platform").set("maxlength", "$PLATFORM_LIMIT")
+    let cover = html.Attrs.new().set("name", "cover").set("inputmode", "url").set("maxlength", "$COVER_LIMIT")
     html"""
         <form id="put-away" data-event="toggleManualForm"></form>
         <form id="$MANUAL_FORM" data-event="addManualGame" data-escape="toggleManualForm" novalidate>
