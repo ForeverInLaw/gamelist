@@ -12,7 +12,8 @@ h1 { font: 800 1.125rem/var(--touch) var(--font-name); font-stretch: 130%; }
 @media (hover: hover) { #navigation button:hover { color: var(--text); } }
 
 /* The way back from a shared list. */
-#leave-shared { align-items: center; display: flex; font-weight: 650; gap: 6px; margin-inline-start: auto; min-height: var(--touch); text-decoration-thickness: 1px; }
+#bar #leave-shared { margin-inline-start: auto; }
+#leave-shared { align-items: center; display: flex; font-weight: 650; gap: 6px; min-height: var(--touch); text-decoration-thickness: 1px; }
 
 /* Only for a narrow page. */
 #views-toggle { display: none; }

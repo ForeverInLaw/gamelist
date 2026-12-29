@@ -80,7 +80,7 @@ main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; 
 }
 
 /* Nothing to show: the lamp is on, and there is no slide in it. */
-.empty { align-content: end; aspect-ratio: 3 / 2; background: radial-gradient(closest-side at 50% 45%, #fff, #e4e4e4 140%); border-radius: var(--radius-cover); color: var(--on-paper); display: grid; gap: var(--space-3); margin: 3vh var(--gutter) 14vh; max-height: 62vh; padding: var(--space-5); position: relative; width: min(46rem, 100% - 2 * var(--gutter)); z-index: var(--layer-wall); }
+.empty { align-content: end; aspect-ratio: 3 / 2; background: radial-gradient(closest-side at 50% 45%, #fff, #e4e4e4 140%); border-radius: var(--radius-cover); color: var(--on-paper); display: grid; gap: var(--space-3); margin: 3vh var(--gutter) 14vh; padding: var(--space-5); position: relative; width: min(46rem, 93vh, 100% - 2 * var(--gutter)); z-index: var(--layer-wall); }
 .empty p:first-child { font: 750 var(--size-lead)/0.9 var(--font-name); font-stretch: 85%; max-width: 12ch; text-wrap: balance; }
 .empty p + p { max-width: 38ch; }
 .empty p:empty { display: none; }
@@ -94,6 +94,9 @@ main:has(.sortable-drag) :is(#bar, #navigation, #toast) { pointer-events: none; 
   #library[data-density=few] { --unit: 38vw; --growth: 1.35; }
   #library:is([data-density=some], [data-density=many]) { --unit: 26vw; }
   #library[data-density=crowd] { --unit: 21vw; }
+  /* Too narrow for both on one line: the rating goes under the status. */
+  #library:is([data-density=many], [data-density=crowd]) .tools { > .status { padding-bottom: 14px; } .rating { bottom: 3px; position: absolute; } }
+  #library:is([data-density=many], [data-density=crowd])[data-drop] .tools { font-stretch: 62%; gap: 0; }
   #library:not([data-density=crowd]) { [data-size=medium] { --k: 1.3; } [data-size=large] { --k: 1.7; } }
   .empty { aspect-ratio: 4 / 5; padding: var(--space-4); }
 }

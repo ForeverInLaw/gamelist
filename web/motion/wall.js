@@ -12,14 +12,17 @@ const LONGEST_FIRST_WAIT = 450; // the same when the page opens
 
 const TILE = "[data-wall] > li";
 // The copy that hangs on the pointer during a drag is not one of them, nor is a list that something covers.
-const tiles = () => [...document.querySelectorAll("[data-wall]")].filter((list) => !list.closest("[inert]"))
-  .flatMap((list) => [...list.children].filter((tile) => !tile.matches(".sortable-drag")));
+const walls = () => [...document.querySelectorAll("[data-wall]")].filter((list) => !list.closest("[inert]"));
+const tiles = () => walls().flatMap((list) => [...list.children].filter((tile) => !tile.matches(".sortable-drag")));
+/** How far down the page a list begins, wherever the page is scrolled to. */
+const topOf = (list) => list.getBoundingClientRect().top + scrollY;
 const coverOf = (tile) => tile.querySelector("[data-cover]");
 const isInSight = ({ top, bottom }) => bottom > 0 && top < innerHeight;
 
 export class Wall {
   constructor(root) {
     this.places = new Map();
+    this.tops = new Map();
     this.running = new WeakMap();
     this.lamps = new Map();
     this.shown = new WeakSet();
@@ -41,6 +44,7 @@ export class Wall {
 
   before() {
     this.places.clear();
+    this.tops = new Map(walls().map((list) => [list, topOf(list)]));
     for (const tile of tiles()) {
       // As it is on the screen, in the middle of a movement too.
       const rect = coverOf(tile).getBoundingClientRect();
@@ -79,6 +83,10 @@ export class Wall {
     for (const tile of now) this.running.get(tile)?.cancel();
     const rects = now.map((tile) => coverOf(tile).getBoundingClientRect());
     const origin = rects[0];
+    const shifts = new Map(walls().map((list) => {
+      const top = topOf(list);
+      return [list, top - (this.tops.get(list) ?? top)];
+    }));
     const taken = [];
     now.forEach((tile, i) => {
       const before = this.places.get(tile.id);
@@ -88,7 +96,7 @@ export class Wall {
       if (before?.free && isKnown(tile) && isInSight(rects[i])) taken.push([coverOf(tile).querySelector(".cover"), rects[i]]);
       if (covered) return;
       if (landing?.id === tile.id) this.land(tile, landing, rects[i]);
-      else this.place(tile, before, rects[i], origin);
+      else this.place(tile, before, rects[i], origin, shifts.get(tile.parentElement));
     });
     sendTo(document.querySelector("[data-target]"), taken);
     for (const [, { tile, rect }] of this.places) this.drop(tile, covered ? undefined : rect);
@@ -98,9 +106,10 @@ export class Wall {
     this.light.wake(MOVE.duration);
   }
 
-  place(tile, before, to, origin) {
+  /** `shift` is how far the whole list has gone down. The covers go with it at once, as the text around them does. */
+  place(tile, before, to, origin, shift) {
     if (before?.rect) {
-      this.move(tile, before.rect, to);
+      this.move(tile, new DOMRect(before.rect.x, before.rect.y + shift, before.rect.width, before.rect.height), to);
     } else if (isInSight(to)) {
       const distance = Math.hypot(to.left - origin.left, to.top - origin.top);
       const delay = this.isFirst ? Math.min(LONGEST_FIRST_WAIT, distance * 0.3) : Math.min(LONGEST_WAIT, distance * 0.1);

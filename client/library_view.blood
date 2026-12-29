@@ -31,8 +31,17 @@ pub fn list_name(playlist: Option<Listed>) -> str { if playlist is .Some(open) {
 
 /// In place of covers, when there are none to show.
 pub fn empty(text: str, hint: str, actions: html.Html) -> html.Html {
+    slab(html"""
+        <p>$text</p>
+        """, hint, actions)
+}
+
+/// The same for something that has gone wrong with the whole page.
+pub fn failed(text: str, hint: str, actions: html.Html) -> html.Html { slab(alert(text), hint, actions) }
+
+priv fn slab(lead: html.Html, hint: str, actions: html.Html) -> html.Html {
     html"""
-        <div class="empty" data-lamp><p>$text</p><p>$hint</p>$actions</div>
+        <div class="empty" data-lamp>$lead<p>$hint</p>$actions</div>
         """
 }
 

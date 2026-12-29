@@ -12,12 +12,12 @@ pub fn shared_button(at: u64) -> str { "add-shared-$at" }
 /// they have; `blocked` that it cannot be read or changed.
 pub fn shared_page(shared: Shared, library: Library, blocked: bool, failed_covers: Vec<str>) -> html.Html {
     match shared {
-        .Unreadable(reason) => html"""
-            <div class="notice">
-                ${alert(if reason == .Newer { NEWER_LINK } else { DAMAGED_LINK })}
-                ${way_home(html.Html.empty())}
-            </div>
-            """
+        .Unreadable(reason) => {
+            let (text, hint) = if reason == .Newer { (NEWER_LINK, RELOAD_LINK) } else { (DAMAGED_LINK, ASK_AGAIN) }
+            failed(text, hint, html"""
+                <div>${way_home(html.Html.empty())}</div>
+                """)
+        }
         .Open(list) => html"""
             <section id="$SHARED" aria-labelledby="shared-name">
                 <header>

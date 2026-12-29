@@ -187,8 +187,11 @@ test("on a phone the navigation is folded away, and everything is done with a fi
   await expect(filter("Want to play 1")).toBeHidden();
   await expect(page.getByRole("list", { name: "Library" }).getByRole("heading")).toHaveText(["Hades"]);
   await expect(page.getByRole("button", { name: /^Playing 1/ })).toBeInViewport();
-  // Nothing sticks out to the side.
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  // Nothing sticks out to the side, not even where a page is as narrow as WCAG asks for.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
   await page.close();
 });
 
